@@ -7,6 +7,7 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -48,6 +49,14 @@ ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.auth',
+    # Django sessions back allauth's OAuth state and the short-lived A09 handoff only (PLAN-015). DRF stays bearer-only.
+    # django.contrib.messages and TEMPLATES are deliberately absent: headless-only allauth needs neither (PLAN-015 notes).
+    'django.contrib.sessions',
+    'allauth',
+    'allauth.account',
+    'allauth.socialaccount',
+    'allauth.socialaccount.providers.google',
+    'allauth.headless',
     'rest_framework',
     'corsheaders',
     'core',
@@ -66,9 +75,21 @@ AUTH_USER_MODEL = 'accounts.User'
 MIDDLEWARE = [
     'core.middleware.RequestIdMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
+    # DRF APIViews are csrf_exempt; plain Django views that take writes must be @csrf_exempt or send a token.
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'allauth.account.middleware.AccountMiddleware',
+    'accounts.middleware.GoogleAuthGateMiddleware',  # gate, allow-list and rate limits for the allauth paths
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+# Our password login does not call django.contrib.auth.authenticate, so these only serve allauth.
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'allauth.account.auth_backends.AuthenticationBackend',
 ]
 
 ROOT_URLCONF = 'pgchess.urls'
@@ -172,6 +193,74 @@ if EMAIL_ADAPTER == 'fake' and not DEBUG:
 # Where P11 contact submissions are delivered when no admin override is saved. Empty: the public support email.
 CONTACT_DESTINATION_EMAIL = os.environ.get('CONTACT_DESTINATION_EMAIL', '').strip()
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000' if DEBUG else 'https://pgchess.in').rstrip('/')
+
+# ---- Django session and CSRF (used only by allauth and the A09 bridge, PLAN-015) ----
+# Database sessions (the default engine): shared across workers and replicas.
+SESSION_COOKIE_NAME = 'pg_sid' if DEBUG else '__Secure-pg_sid'
+SESSION_COOKIE_PATH = '/api/'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'  # Google's redirect back is a top-level GET
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_AGE = 900  # 15 minutes: long enough for one round trip to Google
+SESSION_SAVE_EVERY_REQUEST = False
+CSRF_TRUSTED_ORIGINS = [FRONTEND_URL]
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = 'Lax'
+# A CSRF failure on allauth's provider-redirect form POST (a top-level navigation) redirects to the web callback page
+# with error=oauth_failed; any other CSRF failure answers the forbidden envelope instead of Django's HTML 403 page.
+CSRF_FAILURE_VIEW = 'accounts.views.csrf_failure'
+
+# ---- Google sign-in through django-allauth, headless only (PLAN-015, contract A08-A10) ----
+# allauth may only run the Google flow: no local allauth accounts, no mail, no stored provider tokens.
+HEADLESS_ONLY = True
+HEADLESS_CLIENTS = ('browser',)
+HEADLESS_FRONTEND_URLS = {'socialaccount_login_error': FRONTEND_URL + '/auth/callback'}
+SOCIALACCOUNT_ONLY = True
+SOCIALACCOUNT_ADAPTER = 'accounts.allauth_adapter.SocialAccountAdapter'
+SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
+SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_LOGIN_ON_GET = False
+SOCIALACCOUNT_REQUESTS_TIMEOUT = 5
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_LOGIN_METHODS = {'email'}
+ACCOUNT_SIGNUP_FIELDS = ['email*']
+ACCOUNT_EMAIL_VERIFICATION = 'none'  # Google's email_verified is checked by our adapter; allauth never sends mail
+ACCOUNT_RATE_LIMITS = False  # allauth's limiter uses the per-process cache; core.ratelimit covers these paths
+ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'http' if DEBUG else 'https'
+# Google must send users back here (registered per environment in Google Cloud). Sent to Google as redirect_uri by
+# accounts.allauth_adapter (never derived from the request host).
+GOOGLE_OAUTH_REDIRECT_URI = FRONTEND_URL + '/api/accounts/google/login/callback'
+_google_provider: dict = {
+    'SCOPE': ['openid', 'email', 'profile'],
+    'AUTH_PARAMS': {'access_type': 'online', 'prompt': 'select_account'},
+    'OAUTH_PKCE_ENABLED': True,
+    # The ID token already carries email_verified; FETCH_USERINFO only fetches a missing picture in this allauth version.
+    'FETCH_USERINFO': False,
+    # Same Google provider, but its OAuth2 adapter always sends GOOGLE_OAUTH_REDIRECT_URI as redirect_uri.
+    'provider_class': 'accounts.allauth_adapter.FixedRedirectGoogleProvider',
+}
+if GOOGLE_AUTH_ENABLED:
+    _google_client_id = os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '').strip()
+    _google_secret = os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET', '').strip()
+    for _name, _value in (('GOOGLE_OAUTH_CLIENT_ID', _google_client_id),
+                          ('GOOGLE_OAUTH_CLIENT_SECRET', _google_secret)):
+        if not _value or _value.lower().startswith('placeholder'):
+            raise ImproperlyConfigured(f'GOOGLE_AUTH_ENABLED is on, so {_name} must be set to a real value.')
+    _frontend = urlsplit(FRONTEND_URL)
+    if _frontend.scheme not in ('http', 'https') or not _frontend.netloc:
+        raise ImproperlyConfigured('GOOGLE_AUTH_ENABLED is on, so FRONTEND_URL must be an absolute http(s) URL.')
+    if not DEBUG and _frontend.scheme != 'https':
+        raise ImproperlyConfigured('GOOGLE_AUTH_ENABLED is on, so FRONTEND_URL must use https outside DEBUG.')
+    if _frontend.path or _frontend.query or _frontend.fragment:
+        raise ImproperlyConfigured('GOOGLE_AUTH_ENABLED is on, so FRONTEND_URL must be an origin only '
+                                   '(no path, query or fragment).')
+    # Credentials come from the environment; no SocialApp row is used.
+    _google_provider['APP'] = {'client_id': _google_client_id, 'secret': _google_secret, 'key': ''}
+# Flag off: the Google variables are not read and no APP is configured (an empty APP dict would still make allauth
+# build a SocialApp with blank credentials).
+SOCIALACCOUNT_PROVIDERS = {'google': _google_provider}
 
 # ---- Razorpay (contract 3.3 R04/R05, 5.1) ----
 # RAZORPAY_MODE 'live' talks to RAZORPAY_API_BASE; 'fake' is an in-database stand-in for local development only.

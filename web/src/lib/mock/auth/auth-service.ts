@@ -1,31 +1,28 @@
 import { ApiError } from '@/lib/api/errors'
 import {
   loginInputSchema,
-  oauthExchangeInputSchema,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
   registerInputSchema,
   stepUpInputSchema,
   type AuthResult,
   type MeDto,
-  type OauthStart,
   type TokenCookieBody,
   type TokenPairBody,
 } from '@/lib/api/types/auth'
 import { MOCK_SENTINEL } from '@/lib/mock/sentinel'
 import { findByEmail, findById, isWeakPassword, normaliseEmail, passwordMatches, toMe } from '@/lib/mock/auth/accounts'
-import { DEMO_PLAYER_EMAIL, DEMO_RESET_TOKEN, DEMO_RESET_TOKEN_EXPIRED } from '@/lib/mock/auth/demo-accounts'
+import { DEMO_RESET_TOKEN, DEMO_RESET_TOKEN_EXPIRED } from '@/lib/mock/auth/demo-accounts'
 import { authRequired, fieldFailure, invalidCredentials, parseInput, rateLimited } from '@/lib/mock/auth/errors'
 import {
   ACCESS_TTL_MS,
   LOGIN_FAILURE_LIMIT,
   MAX_ACCOUNTS,
-  OAUTH_CODE_TTL_MS,
   RESET_REQUEST_LIMIT,
   RESET_TOKEN_TTL_MS,
 } from '@/lib/mock/auth/policy'
 import { assertWithinLimit, clearHits, pruneHits, recordHit } from '@/lib/mock/auth/rate-limit'
-import { fingerprint, opaqueToken, randomUuid } from '@/lib/mock/auth/random'
+import { fingerprint, randomUuid } from '@/lib/mock/auth/random'
 import {
   issueSession,
   issueStepUp,
@@ -51,10 +48,8 @@ export interface MockAuthServiceOptions {
   now?: () => number
   /** Default ACCESS_TTL_MS. Lower it (for example 30 s) to watch the TokenManager refresh. */
   accessTtlMs?: number
-  /** NEXT_PUBLIC_GOOGLE_AUTH. Off: OAuth start and exchange answer a clear "not enabled" error. */
+  /** NEXT_PUBLIC_GOOGLE_AUTH. Off: OAuth start and exchange answer "not enabled"; on: "needs the real backend". */
   googleAuth: boolean
-  /** Page origin for the OAuth callback URL. Default `window.location.origin`. */
-  origin?: () => string
 }
 
 export interface MockAuthService {
@@ -66,8 +61,8 @@ export interface MockAuthService {
   requestPasswordReset: (input: unknown) => void
   confirmPasswordReset: (input: unknown) => void
   stepUp: (accessToken: string | null, input: unknown) => TokenCookieBody
-  startGoogleSignIn: () => OauthStart
-  exchangeOAuthCode: (input: unknown) => TokenPairBody
+  startGoogleSignIn: () => never
+  completeGoogleSignIn: () => never
 }
 
 const PRUNE_WINDOW_MS = Math.max(LOGIN_FAILURE_LIMIT.windowMs, RESET_REQUEST_LIMIT.windowMs)
@@ -80,16 +75,19 @@ function googleNotEnabled(): ApiError {
   })
 }
 
-function windowOrigin(): string {
-  if (typeof window === 'undefined') throw new ApiError('MOCK_SERVER_MUTATION', { status: 0 })
-  return window.location.origin
+function googleNeedsBackend(): ApiError {
+  // Google sign-in is run by django-allauth (PLAN-015 v3): a real form POST and Google round trip. The mock has no such
+  // backend, so both calls answer like a gated-off route instead of faking the flow (backend-first, no new mock behaviour).
+  return new ApiError('NOT_FOUND', {
+    status: 404,
+    detail: `${MOCK_SENTINEL} Google sign-in needs the real backend; the mock does not run it`,
+  })
 }
 
 export function createMockAuthService(options: MockAuthServiceOptions): MockAuthService {
   const { store, googleAuth } = options
   const now = options.now ?? Date.now
   const accessTtlMs = options.accessTtlMs ?? ACCESS_TTL_MS
-  const origin = options.origin ?? windowOrigin
 
   /** A write request: prunes expired records, then runs the handler. */
   const write = <T>(handler: (state: AuthState, at: number) => T): T =>
@@ -237,35 +235,13 @@ export function createMockAuthService(options: MockAuthServiceOptions): MockAuth
       })
     },
 
-    // A08. Flag-gated. Stands in for the provider round trip: the URL is the app's own callback with a one-time code
-    // for the demo player, as the backend's A10 redirect would produce.
+    // A08 and A09. Not simulated (see `googleNeedsBackend`).
     startGoogleSignIn() {
-      if (!googleAuth) throw googleNotEnabled()
-      return write((state, at) => {
-        const player = findByEmail(state, DEMO_PLAYER_EMAIL)
-        if (player === undefined) throw authRequired()
-        const code = opaqueToken('oc')
-        state.oauthCodes.push({ fp: fingerprint(code), accountId: player.id, expiresAt: at + OAUTH_CODE_TTL_MS })
-        const url = new URL('/auth/callback', origin())
-        url.searchParams.set('code', code)
-        return { url: url.toString() }
-      })
+      throw googleAuth ? googleNeedsBackend() : googleNotEnabled()
     },
 
-    // A09. Flag-gated. One-time code: unknown, used or expired is AUTH_REQUIRED.
-    exchangeOAuthCode(input) {
-      if (!googleAuth) throw googleNotEnabled()
-      assertBrowserStore(store, 'write')
-      const { code } = parseInput(oauthExchangeInputSchema, input)
-      return write((state, at) => {
-        const codeFp = fingerprint(code)
-        const entry = state.oauthCodes.find((candidate) => candidate.fp === codeFp)
-        state.oauthCodes = state.oauthCodes.filter((candidate) => candidate.fp !== codeFp)
-        const account = entry === undefined || at >= entry.expiresAt ? undefined : findById(state, entry.accountId)
-        if (account === undefined) throw authRequired()
-        if (account.status === 'suspended') throw authRequired('ACCOUNT_SUSPENDED')
-        return issueSession(state, account, accessTtlMs, at).tokens
-      })
+    completeGoogleSignIn() {
+      throw googleAuth ? googleNeedsBackend() : googleNotEnabled()
     },
   }
 }

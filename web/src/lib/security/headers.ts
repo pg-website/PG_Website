@@ -108,6 +108,7 @@ export function buildHeaderRules(config: CspConfig, env: CspEnv): HeaderRule[] {
     },
     // The reset link carries a one-time token in `?token=` until the page strips it: never send it as a Referer (TASK-053).
     { source: '/reset-password', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
+    { source: '/auth/callback', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     ...PUBLIC_PATH_PATTERNS.map((pattern) => ({ source: toNextSource(pattern), headers: publicPolicy })),
     { source: '/api/:path*', headers: [toHeader(baselineCspHeader(config))] },
     { source: unknownPathSource(), headers: publicPolicy },

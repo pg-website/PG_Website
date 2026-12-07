@@ -15,7 +15,7 @@ import { clearReturnTo, currentPath, rememberReturnTo, takeReturnTo } from '@/fe
 //               means: `GET /auth/me`. The browser client refreshes first when there is no access token (12.2), and the
 //               TokenManager ends the session itself when the refresh is refused. No stored session: signed out, no
 //               network call.
-//   actions     login / register call the auth API, then hand the tokens to `TokenManager.setSession` (which writes the
+//   actions     login / register / completeOAuth call the auth API, then hand the tokens to `TokenManager.setSession` (which writes the
 //               role hint). logout is `TokenManager.logout()` (revoke, local wipe, cross-tab broadcast). refreshUser
 //               re-reads `me`; the server's role is authoritative and goes back to the TokenManager and the hint.
 //   session end every TokenManager session-ended event (expiry, reuse, role change, suspension, another tab) clears the
@@ -35,6 +35,12 @@ export interface AuthActions {
   login: (credentials: LoginInput) => Promise<SignInResult>
   /** Rejects with the API's `ApiError` (EMAIL_TAKEN, WEAK_PASSWORD, VALIDATION_FAILED...). State is unchanged then. */
   register: (input: RegisterInput) => Promise<SignInResult>
+  /**
+   * Finishes Google sign-in on `/auth/callback` (A09): turns the one-time server session allauth left into our session.
+   * Same contract as `login`. Rejects with AUTH_REQUIRED (no, used or expired handoff; reason ACCOUNT_SUSPENDED for a
+   * suspended account), NOT_FOUND (Google sign-in off), RATE_LIMITED. State is unchanged then.
+   */
+  completeOAuth: () => Promise<SignInResult>
   /** Never rejects. Revokes server-side (best effort), wipes local state and signs out the other tabs. */
   logout: () => Promise<void>
   /**
@@ -47,7 +53,7 @@ export interface AuthActions {
 export interface AuthControllerDeps {
   store: AuthStore
   /** `useApi().player.auth`. */
-  auth: Pick<PgAuthApi, 'login' | 'register' | 'getMe'>
+  auth: Pick<PgAuthApi, 'login' | 'register' | 'getMe' | 'completeGoogleSignIn'>
   /** Resolved lazily: the browser client throws on the server. */
   getTokens: () => TokenManager
 }
@@ -150,6 +156,7 @@ export function createAuthController({ store, auth, getTokens }: AuthControllerD
     start,
     login: async (credentials) => establish(await auth.login(credentials)),
     register: async (input) => establish(await auth.register(input)),
+    completeOAuth: async () => establish(await auth.completeGoogleSignIn()),
     logout: async () => {
       epoch += 1
       await getTokens().logout()

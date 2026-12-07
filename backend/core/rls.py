@@ -33,6 +33,6 @@ def enable_rls(cursor) -> list[str]:
     changed = []
     for name, enabled in rls_state(cursor):
         if not enabled:
-            cursor.execute('ALTER TABLE public.%s ENABLE ROW LEVEL SECURITY' % cursor.connection.ops.quote_name(name))
+            cursor.execute('ALTER TABLE public.%s ENABLE ROW LEVEL SECURITY' % cursor.db.ops.quote_name(name))
             changed.append(name)
     return changed

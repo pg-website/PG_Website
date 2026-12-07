@@ -187,10 +187,9 @@ export function consumeStepUp(state: AuthState, token: string | null, accountId:
   return record.accountId === accountId && now < record.expiresAt
 }
 
-/** Keeps the session store small and drops expired secrets (grace pairs, access records, codes). */
+/** Keeps the session store small and drops expired secrets (grace pairs, access records). */
 export function pruneSessions(state: AuthState, now: number): void {
   state.access = state.access.filter((record) => now < record.expiresAt).slice(-MAX_ACCESS_RECORDS)
-  state.oauthCodes = state.oauthCodes.filter((code) => now < code.expiresAt)
   for (const family of state.families) {
     if (family.grace !== null && now >= family.grace.until) family.grace = null
   }

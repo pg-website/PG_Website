@@ -41,9 +41,11 @@ Accounts migration history was replaced by a single clean `accounts/migrations/0
 ## Auth (`accounts/`)
 
 Routes (no trailing slash): `POST /api/auth/register|login|refresh|logout|step-up|password-reset|password-reset/confirm`,
-`GET /api/auth/me`, Google stubs `GET /api/auth/oauth/google/start`, `POST /api/auth/oauth/exchange`,
-`GET /api/auth/oauth/google/callback` (404 NOT_FOUND "not enabled" while `GOOGLE_AUTH_ENABLED` is off; the provider flow itself is not built),
+`GET /api/auth/me`, Google sign-in `GET /api/auth/oauth/google/start` (A08), `POST /api/auth/oauth/exchange` (A09)
+and django-allauth's callback `GET /api/accounts/google/login/callback` (A10; all 404 NOT_FOUND while Google sign-in is off),
 `GET /api/me/profile`, `PATCH /api/me/profile|public-identity|preferences`.
+
+Google sign-in (django-allauth headless, PLAN-015): setup, env and redirect URIs in `docs/guides/GOOGLE-OAUTH-SETUP.md`.
 
 Token modes (`AUTH_TOKEN_MODE`):
 - `body`: `{accessToken, refreshToken}` in `data`; refresh/logout read `refreshToken` from the JSON body.

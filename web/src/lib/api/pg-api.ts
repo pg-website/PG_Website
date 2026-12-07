@@ -4,7 +4,6 @@ import type {
   ChangePasswordInput,
   LoginInput,
   MeDto,
-  OauthExchangeInput,
   OauthStart,
   PasswordResetConfirm,
   PasswordResetRequest,
@@ -148,10 +147,14 @@ export interface PgAuthApi {
   confirmPasswordReset(input: PasswordResetConfirm, opts?: RequestOpts): Promise<void>
   /** `POST /auth/step-up` (contract 2.4). Short-lived token for one sensitive operation. */
   stepUp(input: StepUpInput, opts?: RequestOpts): Promise<TokenCookieBody>
-  /** A08. Flag-gated (NEXT_PUBLIC_GOOGLE_AUTH). */
+  /** A08. Flag-gated (NEXT_PUBLIC_GOOGLE_AUTH). The hidden form the browser posts to allauth to leave for Google. */
   startGoogleSignIn(opts?: RequestOpts): Promise<OauthStart>
-  /** A09. Flag-gated. */
-  exchangeOAuthCode(input: OauthExchangeInput, opts?: RequestOpts): Promise<SessionTokens>
+  /**
+   * A09. Flag-gated. Empty body; the Django session allauth signed in (cookie on `/api/`) is read once and ended, and
+   * the answer is the same as `login`. Fails with AUTH_REQUIRED (no, used or expired session; reason ACCOUNT_SUSPENDED
+   * for a suspended account), NOT_FOUND (gate off), RATE_LIMITED.
+   */
+  completeGoogleSignIn(opts?: RequestOpts): Promise<AuthResult>
 }
 
 /** Player dashboard reads (M01 to M04) and authenticated account mutations. */

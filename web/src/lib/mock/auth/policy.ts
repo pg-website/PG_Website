@@ -17,8 +17,6 @@ export const PLAYER_SESSION_SLIDING_MS = 14 * 24 * HOUR
 export const ADMIN_SESSION_ABSOLUTE_MS = 12 * HOUR
 /** Password reset token: 1 hour, single use (contract 2.4). */
 export const RESET_TOKEN_TTL_MS = HOUR
-/** OAuth one-time code. */
-export const OAUTH_CODE_TTL_MS = 5 * MINUTE
 
 /** Rate limits (contract 2.10 starting points). */
 export const LOGIN_FAILURE_LIMIT = Object.freeze({ max: 5, windowMs: MINUTE })

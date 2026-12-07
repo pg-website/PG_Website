@@ -24,9 +24,9 @@ Generated 2026-10-27 from the mounted Django routes (`backend/*/urls.py`), compa
 | A06 | POST | `/api/auth/password-reset` | public | - | - | 200 Request a password reset (neutral response) | - | Matches |
 | A07 | POST | `/api/auth/password-reset/confirm` | public | - | - | 200 Set a new password with a reset token | `RESET_TOKEN_INVALID` `WEAK_PASSWORD` `VALIDATION_FAILED` | Matches |
 | - | POST | `/api/auth/step-up` | player | - | - | 200 Re-enter password to obtain a single-use step-up grant (5 minutes) | - | Extra (contract 2.4 describes it, not in 3.2). Returns `{accessToken}` single-use grant; see D1 |
-| A08 | GET | `/api/auth/oauth/google/start` | public | - | - |  Google sign-in start (flag-gated stub, 404 NOT_FOUND today) | - | Stub: flag-gated, always 404 NOT_FOUND until the provider flow is built |
-| A09 | POST | `/api/auth/oauth/exchange` | public | - | - |  Google code exchange (flag-gated stub, 404 NOT_FOUND today) | - | Stub: flag-gated, always 404 NOT_FOUND |
-| A10 | GET | `/api/auth/oauth/google/callback` | public | - | - |  Google provider callback (flag-gated stub, 404 NOT_FOUND today) | - | Stub: flag-gated, always 404 NOT_FOUND |
+| A08 | GET | `/api/auth/oauth/google/start` | public | - | - | 200 `{action, fields}`: the hidden form the browser POSTs to allauth's provider redirect; sets `csrftoken`; `Cache-Control: no-store` | `NOT_FOUND` (Google off) `RATE_LIMITED` | Changed by PLAN-015 (DEC-031 pending): was `{url}`. Gate: `GOOGLE_AUTH_ENABLED` and admin `auth.googleSignInEnabled` |
+| A09 | POST | `/api/auth/oauth/exchange` | public | - | - | 200 Same shape as A02 (`{user, accessToken[, refreshToken]}`). Empty body; needs a non-empty `X-CSRF-Token` header in both token modes | `AUTH_REQUIRED` (no or used handoff; reason `ACCOUNT_SUSPENDED`) `NOT_FOUND` (Google off) `RATE_LIMITED` | Changed by PLAN-015: no `code`. Reads allauth's short-lived Django session (`pg_sid`), ends it (single use), issues our session |
+| A10 | GET | `/api/accounts/google/login/callback` | public | - | - | 302 to `/auth/callback` (signed in) or `/auth/callback?error=<slug>` | slugs: `access_denied` `oauth_failed` `email_in_use` `signup_closed` `suspended` | django-allauth's Google callback (path changed by PLAN-015; no trailing slash). Not our view; our adapter applies the account rules |
 | M13 | GET | `/api/me/profile` | player | - | - | 200 Private profile | - | Matches |
 | M14 | PATCH | `/api/me/profile` | player | - | - | 200 Update allow-listed private fields | `VALIDATION_FAILED` | Matches |
 | M15 | PATCH | `/api/me/public-identity` | player | - | - | 200 Visibility toggles for the public identity | - | Matches |
@@ -137,7 +137,7 @@ Generated 2026-10-27 from the mounted Django routes (`backend/*/urls.py`), compa
 
 ## Contract coverage
 
-Every endpoint ID in contract section 3 (P01-P12, A01-A10, R01-R08, W01, M01-M16, D01, E01-E10, C01-C17, S01-S16, PV01, G01-G08) plus `POST /api/preview/exchange` (3.10) is mounted. Extras not in section 3: `GET /api/health`, `GET /api/admin/ping`, `POST /api/auth/step-up` (contract 2.4), `GET /api/admin/events/{id}/messages/{messageId}` (log detail). A08-A10 are mounted flag-gated stubs.
+Every endpoint ID in contract section 3 (P01-P12, A01-A10, R01-R08, W01, M01-M16, D01, E01-E10, C01-C17, S01-S16, PV01, G01-G08) plus `POST /api/preview/exchange` (3.10) is mounted. Extras not in section 3: `GET /api/health`, `GET /api/admin/ping`, `POST /api/auth/step-up` (contract 2.4), `GET /api/admin/events/{id}/messages/{messageId}` (log detail). A08 and A09 are ours; A10 is django-allauth's callback. All three answer 404 while Google sign-in is off (PLAN-015).
 
 ## Drift found and decisions applied (BE-14 follow-up)
 

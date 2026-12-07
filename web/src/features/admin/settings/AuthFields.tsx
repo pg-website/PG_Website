@@ -6,17 +6,25 @@ import type { SettingsDto } from '@/lib/api/types/admin/settings'
 import { SettingField } from '@/features/admin/settings/SettingField'
 import { SwitchField } from '@/features/admin/settings/SwitchField'
 import { isNotApplied } from '@/features/admin/settings/settings-meta'
+import { useAdminSettings } from '@/features/admin/settings/useAdminSettings'
 
 type Values = SettingsDto['auth']
 
 export function AuthFields({ form }: { form: UseFormReturn<Values, unknown, Values> }) {
   const { register, control, formState } = form
+  // Same cached G07 read the workspace already holds; the backend rejects turning Google on when it is not configured.
+  const googleConfigured = useAdminSettings().data?.integrations.google !== false
   return (
     <div className="grid gap-5">
       <SwitchField
         control={control}
         name="googleSignInEnabled"
         label="Google sign-in"
+        description={
+          googleConfigured
+            ? undefined
+            : 'Not configured on the server. Turning this on will be rejected until it is set up.'
+        }
         notApplied={isNotApplied('auth', 'googleSignInEnabled')}
         confirm={{
           needsConfirm: () => true,

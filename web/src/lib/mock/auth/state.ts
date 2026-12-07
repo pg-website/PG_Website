@@ -66,7 +66,6 @@ export const authStateSchema = z.object({
   access: z.array(accessSchema).max(MAX_ACCESS_RECORDS * 2),
   /** The latest password-reset request (the demo token resets this account). */
   reset: z.object({ accountId: id, issuedAt: time, usedAt: time.nullable() }).nullable(),
-  oauthCodes: z.array(z.object({ fp, accountId: id, expiresAt: time })).max(20),
   /** Rate-limit hit times by `<scope>:<email fingerprint>`. */
   hits: z.record(z.string().max(64), z.array(time).max(20)),
 })
@@ -96,7 +95,6 @@ export function initialAuthState(): AuthState {
     families: [],
     access: [],
     reset: null,
-    oauthCodes: [],
     hits: {},
   }
 }

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.urls import include, path, re_path
 
+from accounts.allauth_adapter import google_oauth_callback
 from core import views as core_views
 
 urlpatterns = [
@@ -12,6 +13,12 @@ urlpatterns = [
     path('api/', include('payments.urls')),
     path('api/', include('ratings.urls')),
     path('api/admin/', include('adminapi.urls')),
+    # django-allauth (PLAN-015): accounts.middleware.GoogleAuthGateMiddleware answers NOT_FOUND for every path here
+    # except the provider-redirect POST and the Google callback GET, and for all of them while Google sign-in is off.
+    path('api/_allauth/', include('allauth.headless.urls')),
+    # Google callback bound to our adapter, so the token exchange sends GOOGLE_OAUTH_REDIRECT_URI, not the request host.
+    path('api/accounts/google/login/callback', google_oauth_callback, name='google_callback'),
+    path('api/accounts/', include('allauth.urls')),
 ]
 
 if settings.STORAGE_MODE == 'fake':  # local stand-in for Supabase Storage uploads/reads (DEBUG only, see settings)

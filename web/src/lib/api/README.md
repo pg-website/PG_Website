@@ -55,10 +55,10 @@ Rules for files here: zod 4 schemas with inferred types, one concern per file, n
 | `player.auth.getMe` | A05 | GET /auth/me |
 | `player.auth.requestPasswordReset` | A06 | POST /auth/password-reset |
 | `player.auth.confirmPasswordReset` | A07 | POST /auth/password-reset/confirm |
-| `player.auth.startGoogleSignIn` | A08 | GET /auth/oauth/google/start |
-| `player.auth.exchangeOAuthCode` | A09 | POST /auth/oauth/exchange |
+| `player.auth.startGoogleSignIn` | A08 | GET /auth/oauth/google/start (`{ action, fields }` of the form posted to allauth) |
+| `player.auth.completeGoogleSignIn` | A09 | POST /auth/oauth/exchange (empty body, `X-CSRF-Token` in both modes; answers like login) |
 | `player.auth.stepUp` | contract 2.4 (no id) | POST /auth/step-up |
-| (not a method) | A10 | GET /auth/oauth/google/callback, provider redirect on the API origin |
+| (not a method) | A10 | allauth's Google callback `/api/accounts/google/login/callback`, which redirects to `/auth/callback` |
 | `player.registration.getRegistrationState(slug)` | R01 | GET /events/{slug}/registration |
 | `player.registration.reserve` | R02 | POST /registrations (IK) |
 | `player.registration.joinWaitlist` | R03 | POST /registrations/waitlist (IK) |
@@ -193,7 +193,7 @@ Names: M2 forbids `index.ts`, so the entry files are `getPublicApi.server.ts` an
 
 ### Rules this layer enforces
 
-- **Bearer only to the page origin (F-16).** URLs are built from a relative path and `NEXT_PUBLIC_API_BASE_URL` (relative by schema). No backend-supplied URL ever becomes a request; legacy DRF `next`/`previous` are ignored; paging is by number. The OAuth start URL is checked against `OAUTH_REDIRECT_HOSTS` before the caller redirects.
+- **Bearer only to the page origin (F-16).** URLs are built from a relative path and `NEXT_PUBLIC_API_BASE_URL` (relative by schema). No backend-supplied URL ever becomes a request; legacy DRF `next`/`previous` are ignored; paging is by number. The Google start answer (A08) must name exactly allauth's provider-redirect path and the four known form fields, else BAD_RESPONSE (`oauthStartSchema`).
 - **Single-flight refresh (12.3).** A missing/expired token or a 401 on an `auth: true` call awaits `TokenManager.refresh()` (one shared promise, cross-tab lock) and replays the call once with the same `Idempotency-Key`. Failure rejects `ApiError(AUTH_REQUIRED, reason)`; the token manager emits the session-ended event once (TASK-023 turns it into `/login?returnTo=` and clears the Query cache).
 - **No automatic retry of a failed call.** A POST that timed out may have been processed; only the caller, with the same key, may retry. The 401 replay is the one exception (the server rejected the credential before running the handler).
 - **Abort is not an error.** A caller abort rejects with an `AbortError` (Query ignores it); a timeout is `ApiError(TIMEOUT)`; a rejected fetch is `ApiError(NETWORK)`. Nothing is logged.
@@ -205,5 +205,5 @@ Names: M2 forbids `index.ts`, so the entry files are `getPublicApi.server.ts` an
 
 - **Admin (`PgApi.admin`) is not implemented**: `useApi().admin` is a placeholder whose methods reject with a plain `Error`. Needs a `createRealAdminApi(requester)` (71 methods), step-up wiring through `createStepUp` (`StepUpOpts.stepUp` maps to `RequestSpec.bearer`) and `AdminRequestOpts`.
 - **Mock switch** (TASK-018): both entry points are real-only until `lib/mock/adapter.ts` exists.
-- `player.auth.refresh` / `logout` are raw endpoint calls for conformance; the app uses `TokenManager.refresh()` / `logout()`. Login, register and OAuth exchange return tokens that the caller (TASK-023) passes to `TokenManager.setSession`.
+- `player.auth.refresh` / `logout` are raw endpoint calls for conformance; the app uses `TokenManager.refresh()` / `logout()`. Login, register and `completeGoogleSignIn` return `AuthResult`; the auth controller passes the tokens to `TokenManager.setSession`.
 - Cookie-mode CSRF bootstrap value stays behind the single constant `CSRF_BOOTSTRAP_VALUE` in `browser/tokens.ts`.
