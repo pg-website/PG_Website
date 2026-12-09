@@ -308,8 +308,11 @@ def csrf_failure(request, reason=''):
     """settings.CSRF_FAILURE_VIEW. The allauth provider redirect is a top-level form navigation, so a CSRF failure
     there goes back to the web callback page; anything else gets the API's forbidden envelope (never HTML)."""
     if request.method == 'POST' and request.path_info == ALLAUTH_PROVIDER_REDIRECT_PATH:
-        logger.info('google_redirect_csrf_failed')
-        return HttpResponseRedirect(settings.FRONTEND_URL + '/auth/callback?error=oauth_failed')
+        # Django's reason is a fixed message (e.g. an untrusted Origin naming the host), never a token.
+        logger.info('google_redirect_csrf_failed reason=%s', reason)
+        # Relative: same origin as the page that posted, so the error page shows instead of a blocked cross-origin
+        # redirect (see allauth_adapter.callback_redirect).
+        return HttpResponseRedirect('/auth/callback?error=oauth_failed')
     return _envelope_response(request, DjangoPermissionDenied())
 
 
