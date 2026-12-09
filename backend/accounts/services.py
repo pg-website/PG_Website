@@ -62,9 +62,10 @@ def revoke_all_for_user(user_id, reason: str = 'SESSION_EXPIRED') -> None:
 
 
 def authenticate_password(email: str, password: str) -> User | None:
-    """Timing-neutral credential check: one hash verification whether or not the account exists."""
+    """Timing-neutral credential check: one hash verification whether or not the account exists, and also for an
+    account with an unusable password (Google-only), which can never sign in with a password."""
     user = User.objects.filter(email=email).first()
-    if user is None:
+    if user is None or not user.has_usable_password():
         check_password(password, _DUMMY_HASH)
         return None
     return user if user.check_password(password) else None

@@ -77,11 +77,26 @@ describe('auth', () => {
     ).toBe(true)
   })
 
-  it('OAuth start must be an absolute https URL', () => {
-    expect(oauthStartSchema.safeParse({ url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' }).success).toBe(true)
-    expect(oauthStartSchema.safeParse({ url: 'javascript:alert(1)' }).success).toBe(false)
-    expect(oauthStartSchema.safeParse({ url: 'http://accounts.google.com' }).success).toBe(false)
-    expect(oauthStartSchema.safeParse({ url: '/relative' }).success).toBe(false)
+  it('OAuth start must be exactly the allauth form (A08)', () => {
+    const start = {
+      action: '/api/_allauth/browser/v1/auth/provider/redirect',
+      fields: {
+        provider: 'google',
+        process: 'login',
+        callback_url: '/auth/callback',
+        csrfmiddlewaretoken: 'abc123XYZ',
+      },
+    }
+    expect(oauthStartSchema.safeParse(start).success).toBe(true)
+    expect(oauthStartSchema.safeParse({ ...start, action: 'https://evil.example/api/_allauth/x' }).success).toBe(false)
+    expect(oauthStartSchema.safeParse({ ...start, fields: { ...start.fields, provider: 'github' } }).success).toBe(
+      false,
+    )
+    expect(oauthStartSchema.safeParse({ ...start, fields: { ...start.fields, process: 'connect' } }).success).toBe(
+      false,
+    )
+    expect(oauthStartSchema.safeParse({ ...start, fields: { ...start.fields, extra: 'x' } }).success).toBe(false)
+    expect(oauthStartSchema.safeParse({ url: 'https://accounts.google.com/o/oauth2/v2/auth' }).success).toBe(false)
   })
 })
 

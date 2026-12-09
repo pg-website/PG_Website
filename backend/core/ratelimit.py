@@ -41,6 +41,11 @@ STEP_UP_FAILURES_PER_USER = Limit(5, MINUTE)
 REFRESH_PER_FAMILY = Limit(30, MINUTE)
 REFRESH_PER_IP = Limit(120, MINUTE)
 CONTACT_PER_IP = Limit(3, HOUR)  # used by the content app
+# Google sign-in (PLAN-015). Scopes: 'oauth-start-ip' (A08 plus allauth's provider-redirect POST, so one sign-in
+# costs two hits), 'oauth-callback-ip' (allauth's callback, A10), 'oauth-exchange-ip' (A09).
+OAUTH_START_PER_IP = Limit(60, MINUTE)
+OAUTH_CALLBACK_PER_IP = Limit(30, MINUTE)
+OAUTH_EXCHANGE_PER_IP = Limit(30, MINUTE)
 
 
 def _key(subject: str) -> str:

@@ -38,6 +38,14 @@ function csrfHeaders(): Readonly<Record<string, string>> | undefined {
   return tokens.mode === 'cookie' ? { 'X-CSRF-Token': tokens.getAccessToken() ?? CSRF_BOOTSTRAP_VALUE } : undefined
 }
 
+/**
+ * A09 (Google sign-in exchange) needs `X-CSRF-Token` in BOTH modes: it is authenticated by the Django session cookie.
+ * Same value rule as refresh: cookie mode reuses `csrfHeaders()`, body mode sends the bootstrap marker.
+ */
+function sessionCsrfHeaders(): Readonly<Record<string, string>> {
+  return csrfHeaders() ?? { 'X-CSRF-Token': CSRF_BOOTSTRAP_VALUE }
+}
+
 function createAdmin(): PgApi['admin'] {
   return createRealAdminApi(lazyRequester, {
     withConditionalStepUp: (run) => getStepUp().withStepUp((grant) => run(grant?.token), promptForPassword),
@@ -55,7 +63,7 @@ function createApi(): PgApi {
   }
   return {
     public: createRealPublicApi(lazyRequester),
-    player: createRealPlayerApi(lazyRequester, { csrfHeaders }),
+    player: createRealPlayerApi(lazyRequester, { csrfHeaders, sessionCsrfHeaders }),
     admin: createAdmin(),
   }
 }

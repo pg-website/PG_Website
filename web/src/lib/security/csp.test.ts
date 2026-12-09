@@ -80,8 +80,16 @@ describe('public static policy (ARCH-001 10.3)', () => {
   })
 
   it('keeps Supabase, Razorpay and Google out regardless of env (F-22)', () => {
-    const text = buildPublicPolicy({ ...base, supabaseHost: 'abc.supabase.co', razorpay: true, googleAuth: true })
-    expect(text).not.toMatch(/supabase|razorpay|google/)
+    const policy = parse(
+      buildPublicPolicy({ ...base, supabaseHost: 'abc.supabase.co', razorpay: true, googleAuth: true }),
+    )
+    // No third-party source for anything the page loads. form-action loads nothing: with the Google flag on it lets the
+    // sign-in form's redirect reach Google after client-side navigation to /login (PLAN-015), and nothing else.
+    for (const [name, values] of policy) {
+      if (name === 'form-action') continue
+      expect(values.join(' '), name).not.toMatch(/supabase|razorpay|google/)
+    }
+    expect(policy.get('form-action')).toEqual(["'self'", 'https://accounts.google.com'])
   })
 
   it('omits upgrade-insecure-requests outside production and adds eval only in dev', () => {
@@ -147,17 +155,30 @@ describe('client strict policy (ARCH-001 10.3)', () => {
     )
   })
 
-  it('adds Google only on sign-in paths and only when the flag is on (AC-33)', () => {
+  it('adds Google fetch and frame sources only on sign-in paths and only when the flag is on (AC-33)', () => {
     const on = { googleAuth: true }
     expect(build('/login', on).get('connect-src')).toContain('https://accounts.google.com')
     expect(build('/login', on).get('frame-src')).toEqual(['https://accounts.google.com'])
     expect(build('/auth/callback', on).get('connect-src')).toContain('https://accounts.google.com')
     for (const path of ['/app', '/admin', '/welcome']) {
-      expect(buildClientPolicy({ nonce: NONCE, pathname: path, config: { ...base, ...on } }), path).not.toMatch(
-        /google/,
-      )
+      const policy = build(path, on)
+      expect(policy.get('connect-src'), path).not.toContain('https://accounts.google.com')
+      expect(policy.get('frame-src'), path).toEqual(["'none'"])
     }
     expect(buildClientPolicy({ nonce: NONCE, pathname: '/login', config: base })).not.toMatch(/google/)
+  })
+
+  it('allows the Google form redirect on every page while the flag is on, never when off (PLAN-015)', () => {
+    // A document keeps the policy of its first load across client-side navigation, so /login reached by a Link from
+    // any page still has that page's policy; the button's POST is redirected to Google and checked on every hop.
+    const on = { googleAuth: true }
+    const google = ["'self'", 'https://accounts.google.com']
+    for (const path of ['/login', '/auth/callback', '/app', '/admin', '/welcome']) {
+      expect(build(path, on).get('form-action'), path).toEqual(google)
+      expect(build(path).get('form-action'), path).toEqual(["'self'"])
+    }
+    expect(parse(buildPublicPolicy({ ...base, ...on })).get('form-action')).toEqual(google)
+    expect(buildPublicPolicy(base)).not.toMatch(/google/)
   })
 
   it('scopes the Supabase host and blob: to /admin (F-22)', () => {

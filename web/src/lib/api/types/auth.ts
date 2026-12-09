@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ratingPoolSchema } from '@/lib/api/types/identity'
-import { emailSchema, httpsUrlSchema, inputText, uuidSchema } from '@/lib/api/types/primitives'
+import { emailSchema, inputText, uuidSchema } from '@/lib/api/types/primitives'
 
 // Authentication and session DTOs (backend contract 2.4 and 3.2; ARCH-001 12). Tokens never appear in URLs, logs or errors.
 
@@ -127,15 +127,34 @@ export const changePasswordInputSchema = z.strictObject({
 })
 export type ChangePasswordInput = z.infer<typeof changePasswordInputSchema>
 
-// ---------- Google OAuth (flagged, A08 and A09) ----------
+// ---------- Google OAuth (flagged, A08 and A09; PLAN-015 v3, django-allauth) ----------
 
-/** `GET /auth/oauth/google/start`. The adapter checks the host against the allow-list before redirecting (F-16). */
-export const oauthStartSchema = z.object({ url: httpsUrlSchema })
+/** The only form target A08 may name: allauth's headless provider redirect, same origin through the `/api/*` rewrite. */
+export const GOOGLE_OAUTH_REDIRECT_ACTION = '/api/_allauth/browser/v1/auth/provider/redirect'
+
+/** Where allauth sends the browser back after Google. Pinned here so a changed answer cannot redirect elsewhere. */
+export const GOOGLE_OAUTH_CALLBACK_PATH = '/auth/callback'
+
+/**
+ * `GET /auth/oauth/google/start` (A08). The fields of a hidden `<form method="post">` the browser submits to `action`
+ * (a top-level navigation). Strict on purpose: any other action, an extra or missing field, or a provider or process
+ * other than Google login fails the schema, which the client reports as BAD_RESPONSE (F-16: the browser never posts to a
+ * target or with fields we did not expect). Django's CSRF token is letters and digits only.
+ */
+export const oauthStartSchema = z.strictObject({
+  action: z.literal(GOOGLE_OAUTH_REDIRECT_ACTION),
+  fields: z.strictObject({
+    provider: z.literal('google'),
+    process: z.literal('login'),
+    callback_url: z.literal(GOOGLE_OAUTH_CALLBACK_PATH),
+    csrfmiddlewaretoken: z
+      .string()
+      .min(1)
+      .max(256)
+      .regex(/^[A-Za-z0-9]+$/),
+  }),
+})
 export type OauthStart = z.infer<typeof oauthStartSchema>
-
-/** `POST /auth/oauth/exchange`. The one-time code arrives in the callback URL and is exchanged by POST, then removed (F-10). */
-export const oauthExchangeInputSchema = z.object({ code: z.string().min(1).max(512) })
-export type OauthExchangeInput = z.infer<typeof oauthExchangeInputSchema>
 
 // ---------- First-login preferences (M16, screen 17) ----------
 

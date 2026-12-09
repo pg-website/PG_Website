@@ -178,13 +178,18 @@ const DEV_CONNECT = ['ws://localhost:*', 'ws://127.0.0.1:*']
 
 // Directives shared by both route classes. `default-src 'none'` with every fetch directive listed explicitly, so a new
 // resource type is denied until someone adds it here (stricter than the ARCH baseline's `default-src 'self'`).
+// `form-action` and Google (PLAN-015): the "Continue with Google" form POSTs to allauth (same origin), which answers
+// 302 to Google, and Chrome checks `form-action` on every hop of that redirect. The check uses the policy of the
+// document, and a document keeps the policy of its first load across client-side navigation: /login reached by a Link
+// from any other page still has that page's policy. So the allowance is on every page while the flag is on, not
+// only on /login. It only lets a form on our own pages submit to Google.
 function tail(config: CspConfig): Directive[] {
   return [
     ['manifest-src', ["'self'"]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['frame-ancestors', ["'none'"]],
-    ['form-action', ["'self'"]],
+    ['form-action', ["'self'", ...(config.googleAuth ? GOOGLE : [])]],
     ...(config.production ? ([['upgrade-insecure-requests', []]] as Directive[]) : []),
     ['report-uri', [CSP_REPORT_PATH]],
     ['report-to', [CSP_REPORT_GROUP]],

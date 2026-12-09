@@ -50,6 +50,14 @@ def _bool(value):
     return None if isinstance(value, bool) else 'Choose true or false.'
 
 
+def _google_sign_in(value):
+    """The env flag is master: the admin setting can turn Google sign-in off, never on without server config."""
+    message = _bool(value)
+    if message is None and value and not dj_settings.GOOGLE_AUTH_ENABLED:
+        return 'Not configured on the server'
+    return message
+
+
 def _int(low, high, nullable=False):
     def check(value):
         if value is None and nullable:
@@ -85,7 +93,7 @@ def _social(value):
 FIELDS = {
     'brand': {'siteName': _text(60), 'supportEmail': _email, 'deskContactHref': _href, 'defaultCity': _text(80),
               'social': _social},
-    'auth': {'googleSignInEnabled': _bool, 'signupOpen': _bool, 'adminSessionHours': _int(1, 12)},
+    'auth': {'googleSignInEnabled': _google_sign_in, 'signupOpen': _bool, 'adminSessionHours': _int(1, 12)},
     'ratings': {'ratingsEnabled': _bool, 'provisionalGames': _int(0, 100), 'showRatingsByDefault': _bool},
     'payments': {'holdMinutes': _int(1, 60), 'defaultRefundWindowHours': _int(0, 24 * 60, nullable=True)},
     'notifications': {'emailEnabled': _bool, 'senderName': _text(60), 'contactDestinationEmail': _email,
@@ -142,6 +150,9 @@ def read() -> dict:
             data[group][field] = value
     if data['notifications']['contactDestinationEmail'] is None:
         data['notifications']['contactDestinationEmail'] = data['brand']['supportEmail']
+    # Report the effective value: the env flag is master, the stored (or default) value can only turn it off.
+    data['auth']['googleSignInEnabled'] = (bool(dj_settings.GOOGLE_AUTH_ENABLED)
+                                           and bool(data['auth']['googleSignInEnabled']))
     return {**data, 'integrations': _integrations(), 'version': row.version if row else 1,
             'updatedAt': iso(row.updated_at if row else EPOCH)}
 

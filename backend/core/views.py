@@ -1,4 +1,5 @@
 from django.db import connection
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -32,6 +33,7 @@ def _envelope_response(request, exc):
     return response
 
 
+@csrf_exempt  # the catch-all answers the 404 envelope for any method, never a CSRF 403 page
 def not_found(request, exception=None):
     """handler404: unknown URLs also answer in the envelope."""
     return _envelope_response(request, NotFound())

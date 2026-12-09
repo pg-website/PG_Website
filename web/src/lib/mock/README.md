@@ -23,8 +23,7 @@ Used only when `NEXT_PUBLIC_USE_MOCKS=true` (local, explicit preview opt-in). Pr
 
 - Password reset: request a reset for an existing email, then confirm with token `demo-reset-token` (1 hour, single
   use). `demo-reset-token-expired` shows the expired-link state (`RESET_TOKEN_INVALID`).
-- Google sign-in (only with `NEXT_PUBLIC_GOOGLE_AUTH=true`): `startGoogleSignIn` returns
-  `<origin>/auth/callback?code=<one-time code>`; exchanging that code signs in as the demo player.
+- Google sign-in is not simulated: it runs on django-allauth (PLAN-015), so use the real backend.
 - Accounts you register live in this browser tab's session only.
 
 The `.test` domain is reserved and the password is public on purpose. Defined in `auth/demo-accounts.ts`.
@@ -71,7 +70,7 @@ On the server there is no store: read methods (`getMe`, `getProfile`) answer `AU
 | `auth.requestPasswordReset` | always resolves, known or unknown email | `VALIDATION_FAILED`, `RATE_LIMITED` (3 per hour per email, applied to unknown emails too) |
 | `auth.confirmPasswordReset` | sets the password, revokes every family of the account | `RESET_TOKEN_INVALID` 400 (bad, used, expired), `WEAK_PASSWORD` (`fields.newPassword`), `VALIDATION_FAILED` |
 | `auth.stepUp` | `{ accessToken }` valid 5 min for one operation (`sessions.consumeStepUp`) | `AUTH_REQUIRED`, `INVALID_CREDENTIALS`, `RATE_LIMITED` |
-| `auth.startGoogleSignIn` / `exchangeOAuthCode` | flag on: callback URL with a one-time code / token pair | flag off: `NOT_FOUND` 404 ("not enabled"); bad or used code: `AUTH_REQUIRED` |
+| `auth.startGoogleSignIn` / `completeGoogleSignIn` | never (not simulated; needs the real backend) | `NOT_FOUND` 404: flag off "not enabled", flag on "needs the real backend" |
 | `profile.getProfile` | `ProfileDto` | `AUTH_REQUIRED` |
 | `profile.updateProfile` | updated `ProfileDto` (only keys sent change) | `VALIDATION_FAILED` with `fields.<key>` for any server-owned key (email, role, ratings, ...) |
 | `profile.updatePublicIdentity` | updated `ProfileDto` | `VALIDATION_FAILED` for any key other than the four toggles |

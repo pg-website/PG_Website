@@ -14,7 +14,7 @@
 
 ### Authentication (10/10)
 - ✓ A01-A07: Register, login, logout, refresh (with rotation & reuse detection), me, password-reset
-- ✓ A08-A10: Google OAuth stubs (flag-gated, 404)
+- ✓ A08-A10: Google sign-in via django-allauth headless (PLAN-015). Off by default (`GOOGLE_AUTH_ENABLED` + admin switch); setup in `docs/guides/GOOGLE-OAUTH-SETUP.md`
 - ✓ POST /auth/step-up: Step-up re-auth for sensitive operations (refund, role change, export)
 - Absolute lifetime: 14 days (no sliding), role re-read on every refresh
 - Reuse detection with 10s grace window for flaky networks

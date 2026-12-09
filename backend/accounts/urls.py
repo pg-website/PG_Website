@@ -12,7 +12,6 @@ urlpatterns = [
     path('password-reset', views.PasswordResetRequestView.as_view()),
     path('password-reset/confirm', views.PasswordResetConfirmView.as_view()),
     path('step-up', views.StepUpView.as_view()),
-    path('oauth/google/start', views.OAuthStartView.as_view()),
-    path('oauth/exchange', views.OAuthExchangeView.as_view()),
-    path('oauth/google/callback', views.OAuthCallbackView.as_view()),
+    path('oauth/google/start', views.OAuthStartView.as_view()),  # A08
+    path('oauth/exchange', views.OAuthExchangeView.as_view()),  # A09 (A10 is allauth's Google callback)
 ]

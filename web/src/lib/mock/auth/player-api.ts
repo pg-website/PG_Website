@@ -90,9 +90,9 @@ export function createMockPlayerAuth(
       await gate(opts)
       return service.startGoogleSignIn()
     },
-    async exchangeOAuthCode(input, opts) {
+    async completeGoogleSignIn(opts) {
       await gate(opts)
-      return service.exchangeOAuthCode(input)
+      return service.completeGoogleSignIn()
     },
   }
 

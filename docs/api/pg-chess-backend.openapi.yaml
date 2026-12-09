@@ -259,24 +259,71 @@ paths:
   /auth/oauth/google/start:
     get:
       tags: [Auth]
-      summary: A08 Google sign-in start (flag-gated stub, 404 NOT_FOUND today)
+      summary: A08 Google sign-in start (PLAN-015)
+      description: 'Returns the fields of a hidden form that the browser POSTs (top-level navigation) to `action`, django-allauth''s headless provider redirect, which answers 302 to Google. Sets the `csrftoken` cookie. `Cache-Control: no-store`. 404 NOT_FOUND while Google sign-in is off (`GOOGLE_AUTH_ENABLED` and admin `auth.googleSignInEnabled`).'
       security: []
       responses:
+        '200':
+          description: Form to submit
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [action, fields]
+                        properties:
+                          action: {type: string, enum: ['/api/_allauth/browser/v1/auth/provider/redirect']}
+                          fields:
+                            type: object
+                            required: [provider, process, callback_url, csrfmiddlewaretoken]
+                            additionalProperties: false
+                            properties:
+                              provider: {type: string, enum: [google]}
+                              process: {type: string, enum: [login]}
+                              callback_url: {type: string, enum: ['/auth/callback']}
+                              csrfmiddlewaretoken: {type: string}
         '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
   /auth/oauth/exchange:
     post:
       tags: [Auth]
-      summary: A09 Google code exchange (flag-gated stub, 404 NOT_FOUND today)
+      summary: A09 Turn the Google handoff into a PG session (PLAN-015)
+      description: 'Reads the short-lived Django session (`pg_sid` cookie, `Path=/api/`) that allauth signed the Google user into, ends it (single use), then issues a session exactly like A02. Empty JSON body. Requires a non-empty `X-CSRF-Token` header in both token modes. 404 NOT_FOUND while Google sign-in is off.'
       security: []
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
       responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthResponse'}
+        '401': {description: 'AUTH_REQUIRED: no handoff, already used, or missing header (reason ACCOUNT_SUSPENDED for a suspended user)', content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
         '404': {$ref: '#/components/responses/Error'}
-  /auth/oauth/google/callback:
+        '429': {$ref: '#/components/responses/Error'}
+  /accounts/google/login/callback:
     get:
       tags: [Auth]
-      summary: A10 Google provider callback (flag-gated stub, 404 NOT_FOUND today)
+      summary: A10 Google callback (django-allauth; PLAN-015)
+      description: 'Google redirects here. Not our view: allauth checks state and PKCE, exchanges the code, and our social account adapter applies the account rules. Always answers 302 to the web: `/auth/callback` on success, `/auth/callback?error=<slug>` otherwise (slugs `access_denied`, `oauth_failed`, `email_in_use`, `signup_closed`, `suspended`). No trailing slash (the Next/Vercel rewrite would 308 it). 404 NOT_FOUND while Google sign-in is off.'
       security: []
+      parameters:
+        - {name: code, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
       responses:
+        '302': {description: Redirect to the web /auth/callback page}
         '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
 
   # ----------------------------------------------------------------- Profile
   /me/profile:

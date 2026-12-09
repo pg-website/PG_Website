@@ -118,7 +118,7 @@ export const authResponses = {
   getMe: meSchema,
   stepUp: stepUpResultSchema,
   startGoogleSignIn: oauthStartSchema,
-  exchangeOAuthCode: sessionTokensSchema,
+  completeGoogleSignIn: authResultSchema,
 } as const
 
 export const meResponses = {

@@ -68,3 +68,8 @@ def site_name() -> str:
 
 def contact_destination_override() -> str | None:
     return _text('notifications.contactDestinationEmail')
+
+
+def google_sign_in_enabled() -> bool:
+    """`auth.googleSignInEnabled`: the `GOOGLE_AUTH_ENABLED` env flag is master; the admin value can only turn it off."""
+    return settings.GOOGLE_AUTH_ENABLED and _bool('auth.googleSignInEnabled', True)

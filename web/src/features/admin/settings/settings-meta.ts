@@ -6,7 +6,6 @@ import type { SettingsGroup } from '@/lib/api/types/admin/settings'
  * `eventDefaults.*` covers the whole group.
  */
 export const NOT_APPLIED_KEYS: readonly string[] = [
-  'auth.googleSignInEnabled',
   'auth.adminSessionHours',
   'ratings.ratingsEnabled',
   'ratings.showRatingsByDefault',

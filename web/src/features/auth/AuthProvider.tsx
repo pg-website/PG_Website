@@ -27,8 +27,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   const [session] = useState<Session>(() => {
     const store = createAuthStore()
     const controller = createAuthController({ store, auth: api.player.auth, getTokens })
-    const { login, register, logout, refreshUser } = controller
-    return { store, controller, actions: Object.freeze({ login, register, logout, refreshUser }) }
+    const { login, register, completeOAuth, logout, refreshUser } = controller
+    return { store, controller, actions: Object.freeze({ login, register, completeOAuth, logout, refreshUser }) }
   })
 
   useEffect(() => session.controller.start(), [session])

@@ -1,8 +1,12 @@
-"""Auth endpoints A01-A10, step-up, and the /me profile endpoints (M13-M16)."""
+"""Auth endpoints A01-A09 (A10, the Google callback, is django-allauth's view), step-up, and /me (M13-M16)."""
 import logging
 
 from django.conf import settings
+from django.contrib import auth as django_auth
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import IntegrityError, transaction
+from django.http import HttpResponseRedirect
+from django.middleware.csrf import get_token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
@@ -12,11 +16,13 @@ from core.clientip import client_ip
 from core.errors import (AuthRequired, EmailTaken, InvalidCredentials, NotFound, SignupClosed, ValidationFailed,
                          WeakPassword)
 from core.responses import ok
+from core.views import _envelope_response
 from core.validation import MISSING, PHONE_RE, CHESS_HANDLE_RE, FIDE_ID_RE, Collector, present, require_object
 
 from . import passwords, services
 from .authentication import bearer_token
 from .dto import MOODS, PLAY_STYLES, me_dto, profile_dto
+from .middleware import REDIRECT_PATH as ALLAUTH_PROVIDER_REDIRECT_PATH
 from .models import User
 
 logger = logging.getLogger('pg.auth')
@@ -64,6 +70,12 @@ def _token_response(session, extra=None, *, status=200):
 def _require_csrf_header(request) -> None:
     # Cookie mode only: a custom header cannot be sent cross-site without a CORS preflight, which the allow-list denies.
     if COOKIE_MODE() and not request.META.get('HTTP_X_CSRF_TOKEN', '').strip():
+        raise AuthRequired()
+
+
+def _require_csrf_header_always(request) -> None:
+    # A09 is authenticated by the Django session cookie in both token modes, so the header is required in both.
+    if not request.META.get('HTTP_X_CSRF_TOKEN', '').strip():
         raise AuthRequired()
 
 
@@ -230,27 +242,75 @@ class StepUpView(PrivateView):
         return ok({'accessToken': token})
 
 
-# ---- A08-A10: Google OAuth, flag-gated stubs ----
+# ---- A08, A09: Google sign-in around django-allauth (PLAN-015) ----
 def _oauth_gate() -> None:
-    if not settings.GOOGLE_AUTH_ENABLED:
-        raise NotFound('Google sign-in is not enabled.')
-    # The provider round trip (PKCE, state, account linking OQ-12) is a later slice.
-    raise NotFound('Google sign-in is not configured.')
+    """GOOGLE_AUTH_ENABLED (env, master) and auth.googleSignInEnabled (admin, can only turn it off)."""
+    if not runtime_settings.google_sign_in_enabled():
+        raise NotFound()
 
 
 class OAuthStartView(PublicView):
+    """A08. The fields of the form the browser POSTs (top-level navigation) to allauth's provider redirect."""
+
     def get(self, request):
         _oauth_gate()
+        ratelimit.check_and_hit('oauth-start-ip', client_ip(request), ratelimit.OAUTH_START_PER_IP)
+        return ok(
+            {
+                'action': ALLAUTH_PROVIDER_REDIRECT_PATH,
+                'fields': {
+                    'provider': 'google',
+                    'process': 'login',
+                    # Relative: allauth's is_safe_url accepts it and the final redirect stays on the web origin.
+                    'callback_url': '/auth/callback',
+                    # Also marks the csrftoken cookie for setting by CsrfViewMiddleware.process_response.
+                    'csrfmiddlewaretoken': get_token(request._request),
+                },
+            },
+            headers={'Cache-Control': 'no-store'},
+        )
 
 
 class OAuthExchangeView(PublicView):
+    """A09. Turns the short-lived Django session allauth signed the Google user into once into our bearer session."""
+
     def post(self, request):
         _oauth_gate()
+        c = Collector(require_object(request.data))
+        c.reject_unknown(set())
+        c.done()
+        ratelimit.check_and_hit('oauth-exchange-ip', client_ip(request), ratelimit.OAUTH_EXCHANGE_PER_IP)
+        _require_csrf_header_always(request)
+        django_request = request._request
+        session_user = django_auth.get_user(django_request)
+        # Single use: the Django session ends before anything is issued (also expires its cookie on the response).
+        django_auth.logout(django_request)
+        if not session_user.is_authenticated:
+            raise AuthRequired()
+        suspended = False
+        session = None
+        with transaction.atomic():
+            user = User.objects.filter(pk=session_user.pk).first()
+            if user is None:
+                raise AuthRequired()
+            if user.status == 'suspended':
+                suspended = True
+            else:
+                session = services.issue_session(user)
+        if suspended:
+            logger.info('google_exchange_refused reason=ACCOUNT_SUSPENDED user=%s', user.pk)
+            raise AuthRequired(reason='ACCOUNT_SUSPENDED')
+        logger.info('google_exchange user=%s', user.pk)
+        return _token_response(session, {'user': me_dto(user)})
 
 
-class OAuthCallbackView(PublicView):
-    def get(self, request):
-        _oauth_gate()
+def csrf_failure(request, reason=''):
+    """settings.CSRF_FAILURE_VIEW. The allauth provider redirect is a top-level form navigation, so a CSRF failure
+    there goes back to the web callback page; anything else gets the API's forbidden envelope (never HTML)."""
+    if request.method == 'POST' and request.path_info == ALLAUTH_PROVIDER_REDIRECT_PATH:
+        logger.info('google_redirect_csrf_failed')
+        return HttpResponseRedirect(settings.FRONTEND_URL + '/auth/callback?error=oauth_failed')
+    return _envelope_response(request, DjangoPermissionDenied())
 
 
 # ---- M13-M16 ----

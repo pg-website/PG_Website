@@ -82,9 +82,10 @@ describe('PgApi return types match the response schemas (type level)', () => {
     expectTypeOf<Resolved<Player['auth']['startGoogleSignIn']>>().toEqualTypeOf<
       Infer<typeof authResponses.startGoogleSignIn>
     >()
-    expectTypeOf<Resolved<Player['auth']['exchangeOAuthCode']>>().toEqualTypeOf<
-      Infer<typeof authResponses.exchangeOAuthCode>
+    expectTypeOf<Resolved<Player['auth']['completeGoogleSignIn']>>().toEqualTypeOf<
+      Infer<typeof authResponses.completeGoogleSignIn>
     >()
+    expectTypeOf<Resolved<Player['auth']['completeGoogleSignIn']>>().toEqualTypeOf<Resolved<Player['auth']['login']>>()
     expectTypeOf<Resolved<Player['auth']['logout']>>().toEqualTypeOf<void>()
     expectTypeOf<Resolved<Player['auth']['requestPasswordReset']>>().toEqualTypeOf<void>()
     expectTypeOf<Resolved<Player['auth']['confirmPasswordReset']>>().toEqualTypeOf<void>()
@@ -312,7 +313,7 @@ describe('schema registry covers every method (runtime)', () => {
       ].sort(),
     )
     expect(methodsOf(authResponses)).toEqual(
-      ['exchangeOAuthCode', 'getMe', 'login', 'refresh', 'register', 'startGoogleSignIn', 'stepUp'].sort(),
+      ['completeGoogleSignIn', 'getMe', 'login', 'refresh', 'register', 'startGoogleSignIn', 'stepUp'].sort(),
     )
     expect(methodsOf(eventRoomResponses)).toEqual([
       'checkIn',

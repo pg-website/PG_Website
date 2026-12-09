@@ -25,7 +25,6 @@ import { nextUpSchema } from '@/lib/api/types/my-events'
 import { DEFAULT_PAGE_SIZE, type PageQuery } from '@/lib/api/types/pagination'
 import type { IdempotencyKey } from '@/lib/api/types/primitives'
 import type { SiteSection, SiteSectionDto } from '@/lib/api/types/site-content'
-import { isHttpsUrl } from '@/lib/api/types/primitives'
 
 // The real PgApi adapter for the PUBLIC and PLAYER groups (ARCH-001 11.3; endpoint ids from the backend contract, section 3).
 // It describes WHAT to call; an `ApiRequester` (server/fetch.ts or browser/client.ts) decides HOW. This file imports
@@ -44,10 +43,12 @@ import { isHttpsUrl } from '@/lib/api/types/primitives'
 export interface RealPlayerHooks {
   /** Cookie mode: headers the refresh/logout endpoints need (`X-CSRF-Token`). `undefined` in body mode. */
   csrfHeaders: () => Readonly<Record<string, string>> | undefined
+  /**
+   * Both modes: the `X-CSRF-Token` header for A09. That endpoint is authenticated by the Django session cookie in either
+   * token mode, so it needs the custom header (which a cross-site form cannot set) even in body mode.
+   */
+  sessionCsrfHeaders: () => Readonly<Record<string, string>>
 }
-
-/** Hosts a backend-supplied OAuth start URL may point to (F-16). One place to extend when the provider list grows. */
-export const OAUTH_REDIRECT_HOSTS: readonly string[] = ['accounts.google.com']
 
 const NOT_FOUND_CODES: ReadonlySet<string> = new Set(['EVENT_NOT_FOUND', 'NOT_FOUND', 'HTTP_404'])
 
@@ -227,12 +228,6 @@ function foldAuthResult(wire: z.output<typeof authResultWireSchema>): AuthResult
   return { user, tokens }
 }
 
-function assertOauthHost(url: string): void {
-  if (!isHttpsUrl(url) || !OAUTH_REDIRECT_HOSTS.includes(new URL(url).hostname)) {
-    throw new ApiError('BAD_RESPONSE', { status: 200 }) // never redirect the browser to a host we do not know (F-16)
-  }
-}
-
 export function createRealPlayerApi(http: ApiRequester, hooks: RealPlayerHooks): PgPlayerApi {
   return {
     auth: {
@@ -296,20 +291,34 @@ export function createRealPlayerApi(http: ApiRequester, hooks: RealPlayerHooks):
         return http.json(command('/auth/step-up', opts, input), authResponses.stepUp)
       },
 
-      async startGoogleSignIn(opts) {
-        const start = await http.json(
+      /**
+       * A08. The schema is the guard (F-16): `action` must be exactly allauth's provider-redirect path and `fields` exactly
+       * the four known keys with provider `google` and process `login`; anything else rejects with BAD_RESPONSE, so the
+       * browser never posts a form to a target or with fields we did not expect.
+       */
+      startGoogleSignIn(opts) {
+        return http.json(
           { method: 'GET', path: '/auth/oauth/google/start', signal: opts?.signal },
           authResponses.startGoogleSignIn,
         )
-        assertOauthHost(start.url)
-        return start
       },
 
-      exchangeOAuthCode(input, opts) {
-        return http.json(
-          { method: 'POST', path: '/auth/oauth/exchange', body: input, signal: opts?.signal },
-          authResponses.exchangeOAuthCode,
+      /**
+       * A09. Empty body plus the CSRF header in both modes; the browser client sends cookies (`same-origin`), so the
+       * Django session cookie allauth set goes along. Same answer and folding as `login`.
+       */
+      async completeGoogleSignIn(opts) {
+        const wire = await http.json(
+          {
+            method: 'POST',
+            path: '/auth/oauth/exchange',
+            body: {},
+            headers: hooks.sessionCsrfHeaders(),
+            signal: opts?.signal,
+          },
+          authResultWireSchema,
         )
+        return foldAuthResult(wire)
       },
     },
 
