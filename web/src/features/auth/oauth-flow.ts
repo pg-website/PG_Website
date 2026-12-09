@@ -6,7 +6,13 @@ import { isApiError } from '@/lib/api/errors'
 // five slugs below; allauth's own headless error page may send its own codes (`cancelled`, `unknown`...). Every value
 // maps to one of our slugs, and only the slug's fixed copy is shown: a raw query value is never rendered.
 
-export const OAUTH_FAILURE_SLUGS = ['access_denied', 'oauth_failed', 'email_in_use', 'signup_closed', 'suspended'] as const
+export const OAUTH_FAILURE_SLUGS = [
+  'access_denied',
+  'oauth_failed',
+  'email_in_use',
+  'signup_closed',
+  'suspended',
+] as const
 export type OAuthFailureSlug = (typeof OAUTH_FAILURE_SLUGS)[number]
 
 /** The exchange failed because the one-time handoff is missing, used or expired (also a direct visit or a refresh). */
