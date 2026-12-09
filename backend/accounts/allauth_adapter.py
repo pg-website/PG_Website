@@ -12,7 +12,7 @@ allauth (65.x, headless only) runs the Google OAuth flow; these hooks decide who
 - a new user gets an unusable password, the model's default role and status, and `onboarding_done=False`;
 - `SocialAccount.extra_data` keeps only `{'sub': uid}`; no email, name or picture is stored there.
 
-A refusal is an `ImmediateHttpResponse` redirect to `{FRONTEND_URL}/auth/callback?error=<slug>`. allauth's OAuth2
+A refusal is an `ImmediateHttpResponse` redirect to the relative `/auth/callback?error=<slug>`. allauth's OAuth2
 callback view returns that response as is (allauth/socialaccount/providers/oauth2/views.py:111-116), and
 `render_authentication_error` returns the one raised from `on_authentication_error` (socialaccount/helpers.py:35-54),
 before allauth's own headless error redirect runs. Slugs: access_denied, oauth_failed, email_in_use, signup_closed,
@@ -53,8 +53,12 @@ NAME_MAX_LENGTH = 80
 
 
 def callback_redirect(slug: str) -> HttpResponseRedirect:
-    """The browser lands on the web callback page with one of our fixed slugs, never a raw value."""
-    return HttpResponseRedirect(f"{settings.FRONTEND_URL}/auth/callback?{urlencode({'error': slug})}")
+    """The browser lands on the web callback page with one of our fixed slugs, never a raw value.
+
+    Relative on purpose: the browser resolves it against the host it is on (behind the Vercel rewrite), so the user
+    stays on the same origin even when FRONTEND_URL names another host (apex vs www). An absolute URL on another
+    origin is blocked by the page's CSP `form-action 'self'` after the form POST, which left the button spinning."""
+    return HttpResponseRedirect(f"/auth/callback?{urlencode({'error': slug})}")
 
 
 def _refuse(request, slug: str):

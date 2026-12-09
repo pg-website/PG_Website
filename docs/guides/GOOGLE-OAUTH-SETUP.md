@@ -41,7 +41,12 @@ Everything is same-origin through the web app's `/api` rewrite, so the backend h
 | `GOOGLE_AUTH_ENABLED` | `true` (master switch; `false` makes every Google path answer 404) |
 | `GOOGLE_OAUTH_CLIENT_ID` | the client id from step 1 |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | the client secret from step 1 (backend only, never on Vercel) |
-| `FRONTEND_URL` | the web origin, no path or trailing slash (`http://localhost:3000` locally, `https://…` elsewhere) |
+| `FRONTEND_URL` | the web origin **users actually end up on**, no path or trailing slash (`http://localhost:3000` locally; in production `https://www.pgchess.in`, because the apex redirects to `www`) |
+
+`FRONTEND_URL` is the only origin the backend's CSRF check trusts for the Google form POST (`CSRF_TRUSTED_ORIGINS`).
+If it names the apex while the site is served on `www` (or the reverse), the POST is refused. The Railway log then
+shows `google_redirect_csrf_failed reason=Origin checking failed - https://www.… does not match any trusted origins.`
+and the user lands on the "couldn't sign you in" page. Register the Google redirect URI on the same host.
 
 With the flag on, startup refuses to run if the id or secret is empty or still a `placeholder…` value, or if
 `FRONTEND_URL` is not a bare origin (https outside `DEBUG`). With the flag off the two Google variables are not read.
