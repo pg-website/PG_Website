@@ -150,6 +150,8 @@ export type UpdateMediaAsset = z.infer<typeof updateMediaAssetSchema>
 export const MEDIA_INTERVAL_MIN = 2000
 export const MEDIA_INTERVAL_MAX = 60000
 export const MEDIA_INTERVAL_DEFAULT = 5000
+/** Public alt for an image published without alt text (matches backend content.serializers.DEFAULT_IMAGE_ALT). */
+export const DEFAULT_IMAGE_ALT = 'Image from PG Chess'
 const intervalMs = z.int().min(MEDIA_INTERVAL_MIN).max(MEDIA_INTERVAL_MAX)
 
 /** Backend cap per asset list. */

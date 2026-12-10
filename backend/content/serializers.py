@@ -13,21 +13,23 @@ from . import validation as v
 from .models import Event, MediaAsset, MediaCollection
 
 EMPTY_COLLECTION = {'mode': 'static', 'autoplay': False, 'intervalMs': 6000, 'items': []}
+# Used on the public site for an image published without alt text (keep in step with web DEFAULT_IMAGE_ALT).
+DEFAULT_IMAGE_ALT = 'Image from PG Chess'
 
 
 def media_dto(asset: MediaAsset | None):
     if asset is None:
         return None
-    # An image still missing alt text (allowed in the admin, with a warning) is exposed as decorative so the public
-    # MediaRef stays valid and assistive tech skips it rather than reading an empty label.
-    decorative = asset.decorative or not asset.alt
+    # An image still missing alt text (allowed in the admin, with a warning) gets a generic default alt so the public
+    # MediaRef stays valid.
+    decorative = asset.decorative
     dto = {
         'src': asset.src,
         'width': asset.width,
         'height': asset.height,
         'focal': {'x': asset.focal_x, 'y': asset.focal_y},
         'decorative': decorative,
-        'alt': '' if decorative else asset.alt,
+        'alt': '' if decorative else (asset.alt or DEFAULT_IMAGE_ALT),
     }
     if asset.blur_data_url:
         dto['blurDataUrl'] = asset.blur_data_url
