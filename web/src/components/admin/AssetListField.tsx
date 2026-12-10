@@ -42,6 +42,8 @@ export interface AssetListFieldProps {
   autoplay?: AssetListAutoplay
   disabled?: boolean
   error?: string
+  /** Note shown when an image has no alt text. */
+  missingAltNote?: string
   /** Default 50 (server cap). */
   max?: number
 }
@@ -61,6 +63,7 @@ export function AssetListField({
   disabled = false,
   error,
   max = MAX_ASSET_LIST_ITEMS,
+  missingAltNote = 'Add alt text (or mark the image decorative) in the Media Library before publishing.',
 }: AssetListFieldProps) {
   const [open, setOpen] = useState(false)
   const [known, setKnown] = useState<ReadonlyMap<string, Summary>>(new Map())
@@ -213,9 +216,7 @@ export function AssetListField({
         )}
 
         {anyMissingAlt ? (
-          <p className="font-ui text-sm text-warning-ink">
-            Add alt text (or mark the image decorative) in the Media Library before publishing.
-          </p>
+          <p className="font-ui text-sm text-warning-ink">{missingAltNote}</p>
         ) : null}
         {atCap ? <p className="font-ui text-sm text-muted">Maximum of {max} images reached.</p> : null}
         {uploading ? <Banner tone="info">Uploading… {upload.progress ?? 0}%</Banner> : null}

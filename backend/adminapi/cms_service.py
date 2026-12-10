@@ -405,12 +405,7 @@ def publish_section(request, key, data) -> dict:
             blockers = [{'code': 'INVALID_CONTENT', 'reason': m, 'field': 'content'}
                         for m in (exc.fields or {}).get('content', [])[:10]]
             raise NotPublishable(blockers=blockers or None, fields=exc.fields) from None
-        gallery_keys = set(v.collect_collection_refs(draft.content))
-        if gallery_keys and ms.missing_alt_in(
-                MediaCollection.objects.filter(key__in=gallery_keys).values_list('pk', flat=True)):
-            reason = 'Every image needs alt text (or must be marked decorative).'
-            raise NotPublishable(blockers=[{'code': 'INVALID', 'reason': reason, 'field': 'content'}],
-                                 fields={'content': [reason]})
+        # Missing alt text does not block publishing: the public DTO falls back to DEFAULT_IMAGE_ALT.
         before = {'status': live.status if live else None, 'version': live.version if live else None}
         if live is None:
             live = SiteSection(key=key)

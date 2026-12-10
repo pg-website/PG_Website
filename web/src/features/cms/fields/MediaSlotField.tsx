@@ -3,7 +3,7 @@
 import { useModel, type Path } from '@/features/cms/fields/model'
 import { AssetListField } from '@/components/admin/AssetListField'
 import type { MediaAssetSummary } from '@/lib/api/types/admin/media'
-import { MEDIA_INTERVAL_DEFAULT } from '@/lib/api/types/admin/media'
+import { DEFAULT_IMAGE_ALT, MEDIA_INTERVAL_DEFAULT } from '@/lib/api/types/admin/media'
 import type { MediaCollection } from '@/lib/api/types/media'
 
 // Image slot of a section (PLAN-010). The draft saves `media: { assetIds, autoplay, intervalMs }`; the read also returns
@@ -14,8 +14,8 @@ type Slot = MediaCollection & { assetIds?: string[]; assets?: MediaAssetSummary[
 function toItem(asset: MediaAssetSummary): MediaCollection['items'][number] | null {
   const base = { src: asset.src, width: asset.width, height: asset.height, focal: asset.focal }
   if (asset.decorative) return { ...base, decorative: true, alt: '' }
-  // An image without alt cannot be shown publicly; it stays in `assetIds` and the field warns about it.
-  return asset.alt === null || asset.alt === '' ? null : { ...base, decorative: false, alt: asset.alt }
+  // An image without alt is published with a generic default alt (the field still nudges for a real one).
+  return { ...base, decorative: false, alt: asset.alt === null || asset.alt === '' ? DEFAULT_IMAGE_ALT : asset.alt }
 }
 
 export function MediaSlotField({ path, label }: { path: Path; label: string }) {
@@ -39,6 +39,7 @@ export function MediaSlotField({ path, label }: { path: Path; label: string }) {
       value={assetIds}
       assets={assets}
       disabled={model.disabled}
+      missingAltNote={`Some images have no alt text; "${DEFAULT_IMAGE_ALT}" will be used. Add real alt text in the Media Library for better accessibility.`}
       {...(error === undefined ? {} : { error })}
       onChange={(ids, summaries) => {
         write({
