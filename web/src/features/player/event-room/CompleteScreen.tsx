@@ -49,7 +49,7 @@ export function CompleteScreen({ room, contactHref }: { room: CompleteRoom; cont
       >
         Your rating update and game ledger are now available.
       </StatePanel>
-      <StandingsList rows={room.standings} myPlace={room.score.place} />
+      <StandingsList rows={room.standings} />
       <WhatHappensNextPanel snapshot={room} />
       <HelpPanel contactHref={contactHref} />
     </>

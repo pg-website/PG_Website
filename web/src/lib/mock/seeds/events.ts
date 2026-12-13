@@ -178,6 +178,8 @@ const monsoonOpen: EventDetailDto = {
         score: 8,
         rounds: 9,
         rating: { pool: 'rapid', value: 1720 },
+        buchholz: 48,
+        ratingDelta: 38,
       },
       {
         place: 2,
@@ -185,6 +187,8 @@ const monsoonOpen: EventDetailDto = {
         score: 7.5,
         rounds: 9,
         rating: null,
+        buchholz: 46.5,
+        ratingDelta: null,
       },
       {
         place: 3,
@@ -198,6 +202,8 @@ const monsoonOpen: EventDetailDto = {
         score: 7,
         rounds: 9,
         rating: { pool: 'rapid', value: 1540 },
+        buchholz: 47,
+        ratingDelta: -6,
       },
     ],
     gallery: mockCollection([mockImage('3x2', 'The playing hall during round six')]),

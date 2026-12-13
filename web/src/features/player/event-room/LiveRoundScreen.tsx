@@ -39,7 +39,7 @@ export function LiveRoundScreen({
             ? 'The round is on. If you do not see a board soon, ask the host at the desk.'
             : 'You do not play this round and there is no result to send. You are still in the event.'}
         </StatePanel>
-        <StandingsList rows={room.standings} myPlace={null} />
+        <StandingsList rows={room.standings} />
         <WhatHappensNextPanel snapshot={room} />
         <HelpPanel contactHref={contactHref} />
       </>
@@ -68,7 +68,7 @@ export function LiveRoundScreen({
           </TextLink>
         </div>
       </Surface>
-      <StandingsList rows={room.standings} myPlace={null} />
+      <StandingsList rows={room.standings} />
       <WhatHappensNextPanel snapshot={room} />
       <HelpPanel contactHref={contactHref} />
     </>

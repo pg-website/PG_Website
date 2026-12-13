@@ -25,26 +25,31 @@ const row = (
   score: number,
   rounds: number,
   value: number | null,
+  buchholz: number,
+  ratingDelta: number | null,
 ): StandingRow => ({
   place,
   identity,
   score,
   rounds,
   rating: value === null ? null : { pool: 'rapid', value },
+  buchholz,
+  ratingDelta,
+  isYou: identity === MOCK_PLAYER_IDENTITY,
 })
 
 /** Standings while play is on (public projection). The player is 8th on 1.5 / 2, as screen 28 shows. */
 export const MOCK_STANDINGS: readonly StandingRow[] = deepFreeze([
-  row(1, MOCK_OPPONENTS.ira, 2, 2, 1540),
-  row(2, MOCK_OPPONENTS.arjun, 2, 2, 1301),
-  row(3, MOCK_OPPONENTS.aarav, 1.5, 2, 1318),
-  row(4, MOCK_OPPONENTS.ananya, 1.5, 2, 1254),
-  row(5, MOCK_OPPONENTS.kabir, 1.5, 2, 1222),
-  row(6, MOCK_OPPONENTS.meera, 1.5, 2, 1190),
-  row(7, MOCK_OPPONENTS.neha, 1.5, 2, null),
-  row(8, MOCK_PLAYER_IDENTITY, 1.5, 2, 1286),
-  row(9, MOCK_OPPONENTS.dev, 1, 2, null),
-  row(10, MOCK_OPPONENTS.raghav, 0.5, 2, null),
+  row(1, MOCK_OPPONENTS.ira, 2, 2, 1540, 2.5, 14),
+  row(2, MOCK_OPPONENTS.arjun, 2, 2, 1301, 2, 27),
+  row(3, MOCK_OPPONENTS.aarav, 1.5, 2, 1318, 2.5, 9),
+  row(4, MOCK_OPPONENTS.ananya, 1.5, 2, 1254, 2.5, 12),
+  row(5, MOCK_OPPONENTS.kabir, 1.5, 2, 1222, 2, 16),
+  row(6, MOCK_OPPONENTS.meera, 1.5, 2, 1190, 2, 0),
+  row(7, MOCK_OPPONENTS.neha, 1.5, 2, null, 1.5, null),
+  row(8, MOCK_PLAYER_IDENTITY, 1.5, 2, 1286, 1.5, 21),
+  row(9, MOCK_OPPONENTS.dev, 1, 2, null, 3, null),
+  row(10, MOCK_OPPONENTS.raghav, 0.5, 2, null, 2.5, null),
 ])
 
 /** The player's own score for between rounds (after 2 of 4 rounds) and for the final table. */

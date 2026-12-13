@@ -68,6 +68,19 @@ def ledger_for(user: User, pool: str):
     return (RatingLedgerEntry.objects.filter(user=user, pool=pool, rated=True).order_by('-created', '-id'))
 
 
+def event_rating_changes(event_id, user_ids) -> dict:
+    """{user_id: {pool, before, after, delta}}: each player's net rated movement over one event (first `before`, last
+    `after`). Players without a rated game there are absent. One query. Visibility (`show_ratings`) is the caller's job."""
+    out: dict = {}
+    rows = (RatingLedgerEntry.objects.filter(event_id=event_id, user_id__in=list(user_ids), rated=True)
+            .order_by('created', 'id').values_list('user_id', 'pool', 'before', 'after'))
+    for user_id, pool, before, after in rows:
+        change = out.setdefault(user_id, {'pool': pool, 'before': before})
+        change['after'] = after
+        change['delta'] = after - change['before']
+    return out
+
+
 def opponent_identities(entries) -> dict:
     """{opponent_id: (displayName, initials)} for one page of rows, in one query. Respects show_display_name."""
     ids = {e.opponent_id for e in entries if e.opponent_id}

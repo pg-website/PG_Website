@@ -38,7 +38,7 @@ export function BetweenRoundsScreen({ room, contactHref }: { room: BetweenRoom; 
       >
         You do not need to refresh. We&rsquo;ll update this room when the next board is published.
       </StatePanel>
-      <StandingsList rows={room.standings} myPlace={room.score.place} />
+      <StandingsList rows={room.standings} />
       <WhatHappensNextPanel snapshot={room} />
       <HelpPanel contactHref={contactHref} />
     </>

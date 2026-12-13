@@ -27,6 +27,8 @@ export const boardPlayerSchema = z.object({
   registrationId: uuidSchema,
   name: plainText(80),
   rating: z.int().min(0).max(4000).nullable(),
+  /** Net rating change over the whole event so far; null before the first rated round. */
+  ratingDelta: z.int().min(-4000).max(4000).nullable().optional(),
   firstTimer: z.boolean(),
 })
 export type BoardPlayer = z.infer<typeof boardPlayerSchema>

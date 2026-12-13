@@ -24,6 +24,7 @@ from core.errors import (EventNotFound, InternalError, NotPublishable, ResultNot
                          RoundAlreadyFinalized, RoundNotFound, ValidationFailed, VersionConflict)
 from core.responses import iso
 from ratings.models import PoolRating
+from ratings.selectors import event_rating_changes
 from ratings.services import InvalidRound, process_round
 from registrations import pairing_engine as engine
 from registrations.dto import current_ratings, pool_of
@@ -137,6 +138,7 @@ class _View:
         self.regs = {r.user_id: r for r in Registration.objects.filter(event=event, user_id__in=user_ids)
                      .exclude(status__in=['cancelled', 'refunded']).order_by('created_at')}  # newest wins
         self.ratings = current_ratings(user_ids, pool_of(event))
+        self.rating_changes = event_rating_changes(event.pk, user_ids)
         self.first_timers = _first_timers(event, user_ids)
         self.played = _played_pairs(event)
 
@@ -163,7 +165,9 @@ class _View:
         user = self.users[user_id]
         reg = self.regs.get(user_id)
         return {'registrationId': str(reg.pk) if reg else str(uuid.UUID(int=0)), 'name': user.name,
-                'rating': self.ratings.get(user_id), 'firstTimer': user_id in self.first_timers}
+                'rating': self.ratings.get(user_id),
+                'ratingDelta': self.rating_changes.get(user_id, {}).get('delta'),  # net over the whole event
+                'firstTimer': user_id in self.first_timers}
 
 
 def _played_pairs(event: Event) -> dict:
