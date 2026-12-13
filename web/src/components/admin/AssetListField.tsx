@@ -215,9 +215,7 @@ export function AssetListField({
           </ol>
         )}
 
-        {anyMissingAlt ? (
-          <p className="font-ui text-sm text-warning-ink">{missingAltNote}</p>
-        ) : null}
+        {anyMissingAlt ? <p className="font-ui text-sm text-warning-ink">{missingAltNote}</p> : null}
         {atCap ? <p className="font-ui text-sm text-muted">Maximum of {max} images reached.</p> : null}
         {uploading ? <Banner tone="info">Uploading… {upload.progress ?? 0}%</Banner> : null}
         {upload.status === 'error' && upload.error ? <Banner tone="danger">{upload.error}</Banner> : null}
