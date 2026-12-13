@@ -301,6 +301,8 @@ check_standings = arr(obj({
 }, optional={
     # First tie-break (sum of opponents' scores). Optional: archives stored before it existed omit it.
     'buchholz': number(0, 20000),
+    # Net rating movement over the event. Null: unrated, byes only, or the player hides their rating.
+    'ratingDelta': nullable(integer(-4000, 4000)),
 }), 0, 500)
 check_social = arr(obj({'label': text(40), 'href': safe_href()}), 0, 8)
 

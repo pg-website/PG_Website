@@ -1,10 +1,9 @@
+import { StandingsTable, type StandingsTableRow } from '@/components/domain/StandingsTable'
 import { Eyebrow } from '@/components/ui/Eyebrow'
 import { Heading } from '@/components/ui/Heading'
+import { Surface } from '@/components/ui/Surface'
 import { EmptyState } from '@/components/ui/feedback/EmptyState'
-import { ResponsiveTable } from '@/components/ui/table/ResponsiveTable'
-import type { TableColumn } from '@/components/ui/table/tableTypes'
-import type { AdminRoundsDto } from '@/lib/api/types/admin/control-rounds'
-import { NO_VALUE } from '@/lib/format/placeholder'
+import type { AdminRoundsDto, BoardPlayer } from '@/lib/api/types/admin/control-rounds'
 import {
   compareStanding,
   computeTieBreaks,
@@ -13,26 +12,16 @@ import {
   type TieBreaks,
 } from '@/features/event-control/pairings/tiebreaks'
 
-interface StandingRow {
-  uid: string
-  name: string
-  rating: number | null
-  score: number
-  played: number
-  place: number
-  buchholz: number
-}
-
 /** Compute standings from final pairings in all rounds. Only final results count. Order: points, then tie-breaks. */
-function computeStandings(data: AdminRoundsDto): StandingRow[] {
+export function computeStandings(data: AdminRoundsDto): StandingsTableRow[] {
   const played: Map<string, number> = new Map()
   const names: Map<string, string> = new Map()
-  const ratings: Map<string, number | null> = new Map()
+  const ratings: Map<string, Pick<StandingsTableRow, 'rating' | 'ratingDelta'>> = new Map()
   const finals: FinalGame[] = []
 
-  const seen = (id: string, name: string, rating: number | null) => {
+  const seen = ({ registrationId: id, name, rating, ratingDelta }: BoardPlayer) => {
     names.set(id, name)
-    ratings.set(id, rating)
+    ratings.set(id, { rating, ratingDelta: ratingDelta ?? null })
     played.set(id, played.get(id) ?? 0)
   }
 
@@ -41,14 +30,14 @@ function computeStandings(data: AdminRoundsDto): StandingRow[] {
     for (const pairing of round.pairings) {
       if (pairing.kind === 'bye') {
         const uid = pairing.player.registrationId
-        seen(uid, pairing.player.name, pairing.player.rating)
+        seen(pairing.player)
         played.set(uid, (played.get(uid) ?? 0) + 1)
         finals.push({ white: uid, black: null, outcome: null })
         continue
       }
       const { white, black, result } = pairing
-      seen(white.registrationId, white.name, white.rating)
-      seen(black.registrationId, black.name, black.rating)
+      seen(white)
+      seen(black)
       if (result.state !== 'final') continue
       played.set(white.registrationId, (played.get(white.registrationId) ?? 0) + 1)
       played.set(black.registrationId, (played.get(black.registrationId) ?? 0) + 1)
@@ -69,7 +58,7 @@ function computeStandings(data: AdminRoundsDto): StandingRow[] {
       (names.get(a) ?? '').localeCompare(names.get(b) ?? ''),
   )
 
-  const rows: StandingRow[] = []
+  const rows: StandingsTableRow[] = []
   let last: string | null = null
   let lastPlace = 0
   sorted.forEach((uid, index) => {
@@ -80,20 +69,18 @@ function computeStandings(data: AdminRoundsDto): StandingRow[] {
     last = signature
     lastPlace = place
     rows.push({
-      uid,
-      name: names.get(uid) ?? uid,
-      rating: ratings.get(uid) ?? null,
-      score,
-      played: played.get(uid) ?? 0,
       place,
+      name: names.get(uid) ?? uid,
+      publicId: null,
+      rating: ratings.get(uid)?.rating ?? null,
+      ratingDelta: ratings.get(uid)?.ratingDelta ?? null,
+      score,
+      rounds: played.get(uid) ?? 0,
       buchholz: tb.buchholz,
+      isYou: false,
     })
   })
   return rows
-}
-
-function scoreText(score: number): string {
-  return Number.isInteger(score) ? String(score) : score.toFixed(1)
 }
 
 interface Props {
@@ -108,31 +95,7 @@ export function StandingsSection({ data }: Props) {
   const standings = computeStandings(data)
 
   const completedRounds = data.rounds.filter((r) => r.state === 'completed').length
-  const anyFinal = standings.some((r) => r.played > 0)
-
-  const columns: TableColumn<StandingRow>[] = [
-    { id: 'place', header: '#', cell: (row) => row.place, align: 'end', priority: 'primary' },
-    { id: 'name', header: 'Player', cell: (row) => row.name, rowHeader: true },
-    {
-      id: 'score',
-      header: 'Score',
-      cell: (row) => `${scoreText(row.score)} / ${row.played}`,
-      align: 'end',
-      priority: 'primary',
-    },
-    {
-      id: 'buchholz',
-      header: 'Buchholz',
-      cell: (row) => scoreText(row.buchholz),
-      align: 'end',
-    },
-    {
-      id: 'rating',
-      header: 'Rating',
-      cell: (row) => (row.rating === null ? NO_VALUE : String(row.rating)),
-      align: 'end',
-    },
-  ]
+  const anyFinal = standings.some((r) => r.rounds > 0)
 
   const heading =
     completedRounds > 0 ? `After ${completedRounds} ${completedRounds === 1 ? 'round' : 'rounds'}` : 'In progress'
@@ -144,17 +107,9 @@ export function StandingsSection({ data }: Props) {
         {heading}
       </Heading>
       {anyFinal ? (
-        <ResponsiveTable
-          caption="Current standings"
-          columns={columns}
-          rows={standings}
-          getRowId={(row) => row.uid}
-          empty={
-            <EmptyState title="No results yet" framed={false}>
-              No final results recorded.
-            </EmptyState>
-          }
-        />
+        <Surface tone="admin">
+          <StandingsTable caption="Current standings" rows={standings} />
+        </Surface>
       ) : (
         <EmptyState title="No final results yet" framed={false}>
           Standings appear once the first result is finalised.

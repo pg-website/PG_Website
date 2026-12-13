@@ -31,6 +31,14 @@ class StoredStandingsCheckTests(SimpleTestCase):
     def test_a_row_without_buchholz_is_still_accepted(self):
         v.check_standings([row()], 'standings')
 
+    def test_rating_delta_is_an_optional_signed_whole_number_or_null(self):
+        for good in (12, -8, 0, None):
+            with self.subTest(ratingDelta=good):
+                v.check_standings([row(ratingDelta=good)], 'standings')
+        for bad in (1.5, 'up', True, 5000):
+            with self.subTest(ratingDelta=bad), self.assertRaises(v.ContentError):
+                v.check_standings([row(ratingDelta=bad)], 'standings')
+
     def test_buchholz_must_be_a_non_negative_number(self):
         for bad in (-1, 'high', None, True):
             with self.subTest(buchholz=bad), self.assertRaises(v.ContentError):

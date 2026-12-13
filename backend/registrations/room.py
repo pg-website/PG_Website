@@ -25,7 +25,7 @@ from . import conf
 from . import tiebreaks as tb
 from .dto import IdentityBook, pool_of, venue_text
 from .models import Pairing, Registration, Round
-from ratings.models import RatingLedgerEntry
+from ratings.selectors import event_rating_changes
 
 ROOM_STATES = ('before_checkin', 'checkin_open', 'pairing_pending', 'live_round', 'between_rounds', 'complete')
 CHECKIN_KINDS = ('not_open', 'open', 'checked_in', 'manual_required', 'closed')
@@ -224,16 +224,25 @@ def standings(event, rounds) -> list[dict]:
     ordered = sorted(played, key=lambda uid: (-points[uid], *breaks[uid].key(), book.name_key(uid), str(uid)))
     ordered = ordered[:MAX_STANDINGS]
     places = tb.place_numbers(ordered, points, breaks)
+    changes = event_rating_changes(event.pk, ordered)
     rows = []
     for uid, place in zip(ordered, places):
         identity = book.get(uid)
+        # The change follows the rating's own visibility: a player who hides their rating hides its movement too.
+        change = changes.get(uid) if identity['rating'] is not None else None
         rows.append({'place': place, 'identity': identity, 'score': points[uid], 'rounds': played[uid],
-                     'rating': identity['rating'], 'buchholz': breaks[uid].buchholz, '_uid': uid})
+                     'rating': identity['rating'], 'ratingDelta': change['delta'] if change else None,
+                     'buchholz': breaks[uid].buchholz, '_uid': uid})
     return rows
 
 
 def public_rows(rows):
     return [{k: v for k, v in row.items() if not k.startswith('_')} for row in rows]
+
+
+def room_rows(rows, user_id):
+    """Public rows for the Event Room snapshot, with `isYou` on the caller's own row (a place can be shared)."""
+    return [{**public, 'isYou': row['_uid'] == user_id} for row, public in zip(rows, public_rows(rows))]
 
 
 def rating_processing(event, rounds, user=None) -> dict:
@@ -249,12 +258,10 @@ def rating_processing(event, rounds, user=None) -> dict:
         return {'status': 'pending'}
     if user is None:
         return {'status': 'not_rated'}
-    rows = list(RatingLedgerEntry.objects.filter(user=user, event_id=event.pk, rated=True,
-                                                 round_id__in=[r.pk for r in done]).order_by('created', 'id'))
-    if not rows:
+    change = event_rating_changes(event.pk, [user.pk]).get(user.pk)
+    if change is None:
         return {'status': 'not_rated'}
-    before, after = rows[0].before, rows[-1].after
-    return {'status': 'complete', 'pool': rows[0].pool, 'before': before, 'after': after, 'delta': after - before}
+    return {'status': 'complete', **change}
 
 
 # ---------------------------------------------------------------- snapshot
@@ -280,7 +287,7 @@ def build_snapshot(reg: Registration, now=None) -> dict:
         'disabledReasons': ctx.reasons, 'roomState': ctx.state,
     }
     if ctx.state == 'live_round':
-        table = public_rows(standings(event, ctx.rounds))
+        table = room_rows(standings(event, ctx.rounds), reg.user_id)
         pairing, bye = None, None
         if ctx.my_in_current and ctx.my_pairing is not None:
             p = ctx.my_pairing
@@ -302,8 +309,8 @@ def build_snapshot(reg: Registration, now=None) -> dict:
         score = {'points': mine['score'] if mine else 0, 'roundsPlayed': mine['rounds'] if mine else 0,
                  'place': mine['place'] if mine else None}
         if ctx.state == 'between_rounds':
-            return {**base, 'score': score, 'standings': public_rows(rows), 'nextRoundAt': None}
-        return {**base, 'score': score, 'standings': public_rows(rows),
+            return {**base, 'score': score, 'standings': room_rows(rows, reg.user_id), 'nextRoundAt': None}
+        return {**base, 'score': score, 'standings': room_rows(rows, reg.user_id),
                 'ratingProcessing': rating_processing(event, ctx.rounds, reg.user)}
     return base
 

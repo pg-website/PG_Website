@@ -11,9 +11,10 @@ from django.test import TestCase
 from accounts.models import User
 from content.models import Event
 from ratings.models import PoolRating
+from ratings.services import process_round
 from registrations.dto import HIDDEN_NAME
 from registrations.models import Pairing, Round
-from registrations.room import public_rows, standings
+from registrations.room import public_rows, room_rows, standings
 
 
 class StandingsTestCase(TestCase):
@@ -149,6 +150,62 @@ class OrderTests(StandingsTestCase):
             self.assertEqual(len(standings(self.event, [self.round1])), 2)
 
 
+class RatingChangeTests(StandingsTestCase):
+    """`ratingDelta`: net movement over this event, read from the rating ledger."""
+
+    def rate(self, rnd, white, black, score, event=None, rated=True):
+        event = event or self.event
+        process_round(rnd.pk, {
+            'event': {'id': str(event.pk), 'slug': event.slug, 'title': event.title},
+            'pool': 'rapid', 'rated': rated,
+            'pairings': [{'player1_id': str(self.users[white].pk), 'player2_id': str(self.users[black].pk),
+                          'score': score}],
+        })
+
+    def delta(self, name, *rounds):
+        return self.rows_by_user(*rounds)[self.users[name].pk]['ratingDelta']
+
+    def rating(self, name):
+        return round(PoolRating.objects.get(user=self.users[name], pool='rapid').rating)
+
+    def test_the_change_is_the_net_movement_over_all_rounds_of_the_event(self):
+        self.game(self.round1, 1, 'Alice', 'Bob', 'white')
+        self.game(self.round2, 1, 'Bob', 'Alice', 'draw')
+        self.rate(self.round1, 'Alice', 'Bob', 1)
+        self.rate(self.round2, 'Bob', 'Alice', 0.5)
+
+        rounds = (self.round1, self.round2)
+        self.assertEqual(self.delta('Alice', *rounds), self.rating('Alice') - 1500)
+        self.assertEqual(self.delta('Bob', *rounds), self.rating('Bob') - 1500)
+        self.assertGreater(self.delta('Alice', *rounds), 0)
+        self.assertLess(self.delta('Bob', *rounds), 0)
+
+    def test_games_from_another_event_do_not_count(self):
+        other = Event.objects.create(title='Other', slug='other', type='social')
+        other_round = Round.objects.create(event=other, number=1, state='completed')
+        self.rate(other_round, 'Alice', 'Bob', 1, event=other)
+        self.game(self.round1, 1, 'Alice', 'Bob', 'white')
+
+        self.assertIsNone(self.delta('Alice', self.round1))
+
+    def test_unrated_rounds_and_bye_only_players_have_no_change(self):
+        self.game(self.round1, 1, 'Alice', 'Bob', 'white')
+        self.bye(self.round1, 2, 'Carol')
+        self.rate(self.round1, 'Alice', 'Bob', 1, rated=False)
+
+        for name in ('Alice', 'Bob', 'Carol'):
+            self.assertIsNone(self.delta(name, self.round1))
+
+    def test_a_player_who_hides_ratings_hides_the_change(self):
+        self.game(self.round1, 1, 'Alice', 'Bob', 'white')
+        self.rate(self.round1, 'Alice', 'Bob', 1)
+        self.users['Bob'].show_ratings = False
+        self.users['Bob'].save()
+
+        self.assertIsNone(self.delta('Bob', self.round1))
+        self.assertIsNotNone(self.delta('Alice', self.round1))
+
+
 class IdentityTests(StandingsTestCase):
     def test_rows_carry_no_internal_ids_publicly(self):
         self.game(self.round1, 1, 'Alice', 'Bob', 'white')
@@ -156,10 +213,18 @@ class IdentityTests(StandingsTestCase):
         self.assertIn('_uid', rows[0])
 
         public = public_rows(rows)
-        self.assertEqual(set(public[0]), {'place', 'identity', 'score', 'rounds', 'rating', 'buchholz'})
+        self.assertEqual(set(public[0]), {'place', 'identity', 'score', 'rounds', 'rating', 'ratingDelta', 'buchholz'})
         serialized = json.dumps(public)
         for user in self.users.values():
             self.assertNotIn(str(user.pk), serialized)
+
+    def test_the_room_marks_only_the_callers_row_even_when_the_place_is_shared(self):
+        self.game(self.round1, 1, 'Alice', 'Bob', 'draw')
+        rows = room_rows(standings(self.event, [self.round1]), self.users['Bob'].pk)
+
+        self.assertEqual([r['place'] for r in rows], [1, 1])
+        self.assertEqual({r['identity']['displayName']: r['isYou'] for r in rows}, {'Alice': False, 'Bob': True})
+        self.assertNotIn('_uid', rows[0])
 
     def test_the_rating_comes_from_the_events_pool(self):
         self.event.rating_pool = 'blitz'
